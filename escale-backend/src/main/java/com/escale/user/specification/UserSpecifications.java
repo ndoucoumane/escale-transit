@@ -2,8 +2,8 @@ package com.escale.user.specification;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
+import com.escale.common.util.LikePatterns;
 import com.escale.user.entity.User;
 import com.escale.user.entity.UserRole;
 import jakarta.persistence.criteria.Predicate;
@@ -24,11 +24,11 @@ public final class UserSpecifications {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (criteria.query() != null && !criteria.query().isBlank()) {
-                String pattern = "%" + escapeLike(criteria.query().trim().toLowerCase(Locale.ROOT)) + "%";
+                String pattern = LikePatterns.containsIgnoreCase(criteria.query());
                 predicates.add(cb.or(
-                        cb.like(root.get("email"), pattern, '\\'),
-                        cb.like(cb.lower(root.get("firstName")), pattern, '\\'),
-                        cb.like(cb.lower(root.get("lastName")), pattern, '\\')));
+                        cb.like(root.get("email"), pattern, LikePatterns.ESCAPE),
+                        cb.like(cb.lower(root.get("firstName")), pattern, LikePatterns.ESCAPE),
+                        cb.like(cb.lower(root.get("lastName")), pattern, LikePatterns.ESCAPE)));
             }
             if (criteria.enabled() != null) {
                 predicates.add(cb.equal(root.get("enabled"), criteria.enabled()));
@@ -43,9 +43,5 @@ public final class UserSpecifications {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
-    }
-
-    private static String escapeLike(String value) {
-        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

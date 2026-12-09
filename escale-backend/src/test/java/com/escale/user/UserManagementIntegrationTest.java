@@ -205,9 +205,8 @@ class UserManagementIntegrationTest extends AbstractIntegrationTest {
     @Test
     void lastActiveAdminCannotBeDisabledOrDemoted() throws Exception {
         User admin = data.user("admin@escale.test", "ADMIN");
-        data.customRole("SECURITY_OFFICER", Permissions.USER_READ, Permissions.USER_CREATE, Permissions.USER_UPDATE,
-                Permissions.USER_ACTIVATION, Permissions.USER_RESET_PASSWORD, Permissions.USER_ASSIGN_ROLES,
-                Permissions.ROLE_READ, Permissions.ROLE_MANAGE);
+        // Toutes les permissions sans le rôle ADMIN : seule la règle du dernier administrateur peut bloquer.
+        data.customRoleWithAllPermissions("SECURITY_OFFICER");
         data.user("officer@escale.test", "SECURITY_OFFICER");
 
         mockMvc.perform(as(patch("/api/v1/users/{id}/disable", admin.getId()), "officer@escale.test"))
@@ -227,12 +226,16 @@ class UserManagementIntegrationTest extends AbstractIntegrationTest {
     @Test
     void privilegeEscalationIsBlocked() throws Exception {
         User admin = data.user("admin@escale.test", "ADMIN");
-        User agent = data.user("agent@escale.test", "TRANSIT_AGENT");
-        data.customRole("HR", Permissions.USER_READ, Permissions.USER_ASSIGN_ROLES, Permissions.USER_RESET_PASSWORD);
+        // Rôles construits pour le test : indépendants des permissions des rôles initiaux, qui évoluent à chaque lot.
+        data.customRole("JUNIOR", Permissions.USER_READ);
+        data.customRole("READER", Permissions.ROLE_READ);
+        User junior = data.user("junior@escale.test", "JUNIOR");
+        data.customRole("HR", Permissions.USER_READ, Permissions.ROLE_READ, Permissions.USER_ASSIGN_ROLES,
+                Permissions.USER_RESET_PASSWORD);
         data.user("hr@escale.test", "HR");
 
         // Attribuer ADMIN sans en détenir les permissions.
-        mockMvc.perform(as(put("/api/v1/users/{id}/roles", agent.getId()), "hr@escale.test")
+        mockMvc.perform(as(put("/api/v1/users/{id}/roles", junior.getId()), "hr@escale.test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(auth.json(Map.of("roleCodes", List.of("ADMIN")))))
                 .andExpect(status().isForbidden())
@@ -247,9 +250,9 @@ class UserManagementIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.errorCode").value("INSUFFICIENT_PRIVILEGES"));
 
         // Autorisé sur un compte moins privilégié.
-        mockMvc.perform(as(put("/api/v1/users/{id}/roles", agent.getId()), "hr@escale.test")
+        mockMvc.perform(as(put("/api/v1/users/{id}/roles", junior.getId()), "hr@escale.test")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(auth.json(Map.of("roleCodes", List.of("TRANSIT_AGENT", "WAREHOUSE_KEEPER")))))
+                        .content(auth.json(Map.of("roleCodes", List.of("JUNIOR", "READER")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roles.length()").value(2));
     }

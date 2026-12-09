@@ -44,6 +44,9 @@ public class TestDataFactory {
     /** Supprime utilisateurs, sessions et rôles personnalisés ; conserve le référentiel issu des migrations. */
     public void resetDatabase() {
         jdbcTemplate.batchUpdate(
+                "DELETE FROM client_contact",
+                "DELETE FROM client",
+                "ALTER SEQUENCE client_code_seq RESTART",
                 "DELETE FROM refresh_token",
                 "DELETE FROM auth_session",
                 "DELETE FROM user_role",
@@ -67,6 +70,15 @@ public class TestDataFactory {
         return transactionTemplate.execute(status -> {
             Role role = Role.create(code, "Rôle " + code, null);
             role.replacePermissions(permissionRepository.findByCodeIn(Set.of(permissionCodes)), null, clock.instant());
+            return roleRepository.save(role);
+        });
+    }
+
+    /** Rôle détenant toutes les permissions existantes, quelles que soient celles ajoutées par les lots suivants. */
+    public Role customRoleWithAllPermissions(String code) {
+        return transactionTemplate.execute(status -> {
+            Role role = Role.create(code, "Rôle " + code, null);
+            role.replacePermissions(permissionRepository.findAll(), null, clock.instant());
             return roleRepository.save(role);
         });
     }
