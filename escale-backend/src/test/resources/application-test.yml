@@ -1,0 +1,17 @@
+# Profil de test : la datasource est fournie par Testcontainers (@ServiceConnection).
+spring:
+  flyway:
+    clean-disabled: true
+
+springdoc:
+  api-docs:
+    enabled: true
+
+escale:
+  cors:
+    allowed-origins: http://localhost:5173
+
+logging:
+  level:
+    com.escale: DEBUG
+    org.testcontainers: INFO
