@@ -1,0 +1,6 @@
+# Profil de production : aucune valeur par défaut pour les paramètres sensibles.
+# Swagger reste désactivé sauf SWAGGER_ENABLED=true (configuration commune).
+logging:
+  level:
+    root: INFO
+    com.escale: INFO
