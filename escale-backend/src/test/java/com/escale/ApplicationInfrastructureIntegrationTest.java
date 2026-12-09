@@ -15,12 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.web.servlet.MockMvc;
 
 class ApplicationInfrastructureIntegrationTest extends AbstractIntegrationTest {
-
-    @Autowired
-    private MockMvc mockMvc;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -50,19 +46,22 @@ class ApplicationInfrastructureIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void sensitiveActuatorEndpointsAreNotExposed() throws Exception {
+    void sensitiveActuatorEndpointsAreNotPublic() throws Exception {
+        // Non exposés (404 même authentifié, voir SecurityIntegrationTest) et de toute façon protégés.
         for (String endpoint : new String[] {"env", "configprops", "beans", "heapdump", "loggers", "mappings"}) {
-            mockMvc.perform(get("/actuator/" + endpoint)).andExpect(status().isNotFound());
+            mockMvc.perform(get("/actuator/" + endpoint)).andExpect(status().isUnauthorized());
         }
     }
 
     @Test
-    void unknownRouteReturnsProblemDetailWithCorrelationId() throws Exception {
+    void anonymousRequestGetsProblemDetailWithCorrelationId() throws Exception {
+        // Un anonyme reçoit 401 avant toute résolution de route : il ne peut pas cartographier l'API.
         mockMvc.perform(get("/api/v1/does-not-exist").accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isNotFound())
+                .andExpect(status().isUnauthorized())
                 .andExpect(header().exists(RequestCorrelationFilter.HEADER))
-                .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"))
+                .andExpect(header().string("WWW-Authenticate", "Bearer"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.path").value("/api/v1/does-not-exist"))
                 .andExpect(jsonPath("$.timestamp").exists())
                 .andExpect(jsonPath("$.trace").doesNotExist());

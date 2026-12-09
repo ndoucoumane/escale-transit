@@ -27,6 +27,8 @@ spring:
         jdbc:
           time_zone: UTC
           batch_size: 50
+        # Chargement groupé des associations paresseuses : évite le N+1 sur les listes paginées.
+        default_batch_fetch_size: 50
         order_inserts: true
         order_updates: true
         timezone:
@@ -50,6 +52,11 @@ spring:
   mvc:
     problemdetails:
       enabled: false   # géré par GlobalExceptionHandler
+
+  # Messages de validation (Bean Validation) en français, quelle que soit la langue du navigateur.
+  web:
+    locale: fr
+    locale-resolver: fixed
 
   data:
     web:
@@ -98,6 +105,27 @@ springdoc:
     tags-sorter: alpha
 
 escale:
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+      issuer: escale
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
+    refresh-token:
+      ttl: ${REFRESH_TOKEN_TTL:7d}
+      reuse-grace-period: 10s
+      cookie-name: escale_refresh_token
+      cookie-path: /api/v1/auth
+      cookie-secure: ${REFRESH_COOKIE_SECURE:true}
+    login:
+      max-failed-attempts: ${LOGIN_MAX_FAILED_ATTEMPTS:5}
+      lock-duration: ${LOGIN_LOCK_DURATION:15m}
+    password:
+      min-length: 12
+      bcrypt-strength: 12
+  bootstrap:
+    admin:
+      email: ${ESCALE_BOOTSTRAP_ADMIN_EMAIL:}
+      password: ${ESCALE_BOOTSTRAP_ADMIN_PASSWORD:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
     allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS

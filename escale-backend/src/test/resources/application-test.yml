@@ -2,12 +2,22 @@
 spring:
   flyway:
     clean-disabled: true
+  jpa:
+    properties:
+      hibernate:
+        generate_statistics: true   # permet de vérifier l'absence de N+1 dans les tests
 
 springdoc:
   api-docs:
     enabled: true
 
 escale:
+  security:
+    jwt:
+      # Secret aléatoire à chaque exécution : aucun secret versionné.
+      secret: ${random.uuid}${random.uuid}
+    password:
+      bcrypt-strength: 4   # accélère les tests ; 12 en exécution réelle
   cors:
     allowed-origins: http://localhost:5173
 

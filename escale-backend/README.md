@@ -3,9 +3,8 @@
 API REST d'ESCALE, logiciel de gestion des dossiers de transit, des documents douaniers et des stocks
 d'une compagnie de transit et de logistique.
 
-> **État d'avancement** : LOT 1 (fondations techniques) livré. Les modules métier
-> (utilisateurs, authentification JWT, clients, transit...) arrivent dans les lots suivants.
-> Aucun endpoint métier n'est encore exposé.
+> **État d'avancement** : LOT 1 (fondations techniques) et LOT 2 (utilisateurs, rôles, permissions,
+> authentification JWT) livrés. Les modules métier (clients, transit...) arrivent dans les lots suivants.
 
 ## Stack
 
@@ -13,6 +12,7 @@ d'une compagnie de transit et de logistique.
 |---|---|
 | Java | 21 |
 | Spring Boot | 3.5.x (Web, Data JPA, Validation, Actuator) |
+| Sécurité | Spring Security 6, JWT HS256 (jjwt 0.12), BCrypt |
 | Base de données | PostgreSQL 16 |
 | Migrations | Flyway |
 | Documentation API | springdoc-openapi 2.8 (Swagger UI) |
@@ -41,6 +41,12 @@ cp .env.example .env   # puis remplacer les valeurs « change-me »
 | `SERVER_PORT` | Port HTTP | 8080 |
 | `CORS_ALLOWED_ORIGINS` | Origines autorisées, séparées par des virgules | vide (CORS désactivé) ; dev : `localhost:5173,3000` |
 | `SWAGGER_ENABLED` | Expose Swagger UI et `/v3/api-docs` | `false` (activé en `dev`) |
+| `JWT_SECRET` | Clé de signature des JWT, **≥ 32 octets** (`openssl rand -base64 48`) | — (obligatoire, démarrage refusé sinon) |
+| `JWT_ACCESS_TOKEN_TTL` | Durée de vie du jeton d'accès | `15m` |
+| `REFRESH_TOKEN_TTL` | Durée de vie glissante d'une session | `7d` |
+| `REFRESH_COOKIE_SECURE` | Attribut `Secure` du cookie de rafraîchissement | `true` (`false` en `dev`) |
+| `LOGIN_MAX_FAILED_ATTEMPTS` / `LOGIN_LOCK_DURATION` | Verrouillage temporaire après échecs | `5` / `15m` |
+| `ESCALE_BOOTSTRAP_ADMIN_EMAIL` / `ESCALE_BOOTSTRAP_ADMIN_PASSWORD` | Premier administrateur (base vide uniquement) | — |
 | `FORWARD_HEADERS_STRATEGY` | `framework` uniquement derrière un reverse proxy de confiance | `none` |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_HOST_PORT` | Conteneur PostgreSQL (compose) | port hôte 5434 |
 
@@ -94,6 +100,77 @@ L'image est multi-stage, s'exécute avec un utilisateur non-root, et définit un
 - `flyway clean` est désactivé dans tous les profils.
 - **Règle d'équipe** : une migration appliquée dans un environnement partagé n'est jamais modifiée.
   Toute correction passe par une nouvelle migration versionnée.
+
+## Sécurité et authentification
+
+### Premier démarrage
+
+Aucun compte n'est livré par les migrations (pas de mot de passe connu à l'avance). Au premier démarrage
+sur une base vide, définir `ESCALE_BOOTSTRAP_ADMIN_EMAIL` et `ESCALE_BOOTSTRAP_ADMIN_PASSWORD` (12 caractères
+minimum) : un administrateur est créé, puis ces variables doivent être **retirées**. Elles sont ignorées
+dès qu'un utilisateur existe.
+
+### Endpoints
+
+| Méthode | Chemin | Accès |
+|---|---|---|
+| POST | `/api/v1/auth/login` | public |
+| POST | `/api/v1/auth/refresh` | public (cookie de rafraîchissement) |
+| POST | `/api/v1/auth/logout` | public (idempotent) |
+| GET | `/api/v1/auth/me` | authentifié |
+| POST | `/api/v1/auth/change-password` | authentifié |
+| GET | `/api/v1/users`, `/api/v1/users/{id}` | `USER_READ` |
+| POST | `/api/v1/users` | `USER_CREATE` (+ `USER_ASSIGN_ROLES` si rôles fournis) |
+| PUT | `/api/v1/users/{id}` | `USER_UPDATE` |
+| PATCH | `/api/v1/users/{id}/enable`, `/disable` | `USER_ACTIVATION` |
+| PUT | `/api/v1/users/{id}/roles` | `USER_ASSIGN_ROLES` |
+| PUT | `/api/v1/users/{id}/password` | `USER_RESET_PASSWORD` |
+| GET | `/api/v1/roles`, `/api/v1/roles/{id}` | `ROLE_READ` |
+| POST / PUT / DELETE | `/api/v1/roles…`, `/api/v1/roles/{id}/permissions` | `ROLE_MANAGE` |
+| GET | `/api/v1/permissions` | `ROLE_READ` |
+
+Tout autre endpoint exige une authentification ; être authentifié ne suffit jamais pour une opération
+métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
+
+### Rôles initiaux (à valider métier)
+
+| Rôle | Permissions actuelles |
+|---|---|
+| `ADMIN` | toutes (verrouillé : ses permissions ne sont pas modifiables) |
+| `TRANSIT_MANAGER` | `USER_READ`, `ROLE_READ` |
+| `TRANSIT_AGENT`, `WAREHOUSE_KEEPER`, `ACCOUNTANT` | aucune pour l'instant |
+
+Les permissions des modules métier (dossiers, clients, stocks...) seront ajoutées par les migrations
+des lots correspondants. Les permissions sont définies par le code (`com.escale.permission.Permissions`)
+et la base : l'API permet de composer des rôles, pas d'inventer des permissions.
+
+### Mécanismes
+
+- **Jeton d'accès** JWT HS256, 15 min, ne contenant que l'utilisateur (`sub`) et la session (`sid`).
+  Rôles, permissions, état du compte et de la session sont **relus en base à chaque requête** :
+  désactivation, déconnexion et retrait de droits s'appliquent immédiatement.
+- **Jeton de rafraîchissement** opaque (256 bits), stocké haché (SHA-256), à usage unique (rotation).
+  Rejouer un jeton déjà utilisé révoque toute la session (détection de vol). Transmis uniquement
+  dans un cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`.
+- **Mots de passe** : BCrypt (coût 12) via `DelegatingPasswordEncoder` ; 12 caractères minimum,
+  72 octets maximum (limite BCrypt), sans l'identifiant de l'utilisateur.
+- **Force brute** : 5 échecs → verrouillage 15 min. Email inconnu, mauvais mot de passe et compte
+  désactivé renvoient la même erreur (`INVALID_CREDENTIALS`), en temps comparable.
+- **Protection des comptes** : on ne peut ni se désactiver, ni modifier ses propres rôles ; on ne peut
+  administrer un utilisateur, ou attribuer un rôle ou une permission, que si l'on détient soi-même toutes
+  les permissions concernées (`403 INSUFFICIENT_PRIVILEGES`) ; le dernier administrateur actif ne peut
+  être ni désactivé ni rétrogradé (`409 LAST_ACTIVE_ADMIN`).
+
+### Intégration frontend (React)
+
+- Envoyer `Authorization: Bearer <accessToken>` sur chaque appel.
+- Appeler `/api/v1/auth/*` avec `credentials: 'include'` (cookie de rafraîchissement).
+- Sur `401` avec `errorCode = TOKEN_EXPIRED` : appeler `/auth/refresh` puis rejouer la requête.
+  **Sérialiser les rafraîchissements** (une seule requête `/refresh` à la fois, partagée par les appels
+  en attente). Sur `SESSION_REVOKED` ou `INVALID_REFRESH_TOKEN` : renvoyer vers l'écran de connexion.
+- Le frontend et l'API doivent être servis depuis le **même site** (ex. `app.exemple.sn` et
+  `api.exemple.sn`) pour que le cookie `SameSite=Strict` soit transmis.
+- `GET /api/v1/auth/me` fournit les permissions effectives pour adapter l'interface (l'API reste seule juge).
 
 ## Tests
 
@@ -186,8 +263,14 @@ com.escale
 │   ├── exception/   hiérarchie d'exceptions + GlobalExceptionHandler
 │   ├── response/    ApiResponse
 │   ├── pagination/  PageResponse
+│   ├── persistence/ BaseEntity (UUID), AuditableEntity (auteurs, dates, @Version)
 │   └── web/         filtre de corrélation
-└── <module>/        (lots suivants) auth, user, client, transit, ...
+├── security/        chaîne de filtres, JWT, PrivilegeGuard (anti-élévation)
+├── auth/            connexion, sessions, jetons de rafraîchissement
+├── user/            comptes utilisateurs
+├── role/            rôles
+├── permission/      catalogue des permissions
+└── <module>/        (lots suivants) client, transit, ...
     ├── controller/  REST, sans logique métier
     ├── service/     règles métier, frontières transactionnelles
     ├── repository/  Spring Data JPA

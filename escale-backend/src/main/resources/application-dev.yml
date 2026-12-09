@@ -15,6 +15,10 @@ springdoc:
     enabled: true
 
 escale:
+  security:
+    refresh-token:
+      # Le frontend de développement est servi en HTTP : le cookie ne peut pas être « Secure ».
+      cookie-secure: ${REFRESH_COOKIE_SECURE:false}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
 

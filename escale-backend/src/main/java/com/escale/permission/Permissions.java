@@ -1,0 +1,22 @@
+package com.escale.permission;
+
+/**
+ * Catalogue des permissions vérifiées par le code. Chaque constante existe en base
+ * (table {@code permission}, alimentée par migration) ; un test d'intégration le garantit.
+ *
+ * <p>Usage : {@code @PreAuthorize("hasAuthority('" + Permissions.USER_READ + "')")}.
+ */
+public final class Permissions {
+
+    public static final String USER_READ = "USER_READ";
+    public static final String USER_CREATE = "USER_CREATE";
+    public static final String USER_UPDATE = "USER_UPDATE";
+    public static final String USER_ACTIVATION = "USER_ACTIVATION";
+    public static final String USER_RESET_PASSWORD = "USER_RESET_PASSWORD";
+    public static final String USER_ASSIGN_ROLES = "USER_ASSIGN_ROLES";
+    public static final String ROLE_READ = "ROLE_READ";
+    public static final String ROLE_MANAGE = "ROLE_MANAGE";
+
+    private Permissions() {
+    }
+}

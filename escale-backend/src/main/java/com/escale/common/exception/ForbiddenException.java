@@ -6,4 +6,8 @@ public class ForbiddenException extends EscaleException {
     public ForbiddenException(String message) {
         super(CommonErrorCode.FORBIDDEN, message);
     }
+
+    public ForbiddenException(ErrorCode errorCode, String message) {
+        super(errorCode, message);
+    }
 }
