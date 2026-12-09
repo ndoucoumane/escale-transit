@@ -8,6 +8,8 @@ public enum CommonErrorCode implements ErrorCode {
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
     FORBIDDEN(HttpStatus.FORBIDDEN),
+    /** Tentative d'accorder ou d'administrer des droits que l'on ne détient pas soi-même. */
+    INSUFFICIENT_PRIVILEGES(HttpStatus.FORBIDDEN),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND),
     DUPLICATE_RESOURCE(HttpStatus.CONFLICT),
     CONCURRENT_MODIFICATION(HttpStatus.CONFLICT),

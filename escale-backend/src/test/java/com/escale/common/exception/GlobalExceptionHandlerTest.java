@@ -21,12 +21,16 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.data.mapping.PropertyReferenceException;
+import org.springframework.data.util.TypeInformation;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,8 +40,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+// Filtres de sécurité désactivés : ce test porte uniquement sur la traduction des exceptions.
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.FailingController.class)
-@Import({GlobalExceptionHandlerTest.FailingController.class, ApplicationConfig.class})
+@AutoConfigureMockMvc(addFilters = false)
+@Import({GlobalExceptionHandlerTest.FailingController.class, ApplicationConfig.class, ProblemDetailFactory.class})
 class GlobalExceptionHandlerTest {
 
     private static final String ISO_UTC_INSTANT = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z";
@@ -169,6 +175,20 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void accessDeniedFromMethodSecurityReturns403NotA500() throws Exception {
+        mockMvc.perform(get("/test/access-denied"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    }
+
+    @Test
+    void unknownSortPropertyReturns400NotA500() throws Exception {
+        mockMvc.perform(get("/test/unknown-property"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
     void unexpectedErrorReturns500WithoutInternals() throws Exception {
         mockMvc.perform(get("/test/unexpected"))
                 .andExpect(status().isInternalServerError())
@@ -258,6 +278,16 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/optimistic")
         void optimistic() {
             throw new ObjectOptimisticLockingFailureException(Object.class, List.of(1));
+        }
+
+        @GetMapping("/access-denied")
+        void accessDenied() {
+            throw new AccessDeniedException("Access Denied");
+        }
+
+        @GetMapping("/unknown-property")
+        void unknownProperty() {
+            throw new PropertyReferenceException("passwordHashX", TypeInformation.of(Object.class), List.of());
         }
 
         @GetMapping("/unexpected")

@@ -4,11 +4,13 @@ import java.time.Clock;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Beans transverses de l'application.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableScheduling
 public class ApplicationConfig {
 
     /**
