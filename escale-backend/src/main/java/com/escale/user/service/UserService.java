@@ -18,6 +18,7 @@ import com.escale.common.exception.ResourceNotFoundException;
 import com.escale.common.exception.ValidationException;
 import com.escale.common.pagination.PageResponse;
 import com.escale.common.pagination.SortableFields;
+import com.escale.common.util.TextNormalizer;
 import com.escale.permission.Permissions;
 import com.escale.role.RoleCodes;
 import com.escale.role.entity.Role;
@@ -114,7 +115,7 @@ public class UserService {
 
         Instant now = clock.instant();
         User user = User.create(email, request.firstName().trim(), request.lastName().trim(),
-                trimToNull(request.phone()), passwordEncoder.encode(request.password()), now);
+                TextNormalizer.trimToNull(request.phone()), passwordEncoder.encode(request.password()), now);
         user.replaceRoles(roles, actor.userId(), now);
         userRepository.save(user);
         log.info("Utilisateur {} créé par {} avec les rôles {}", user.getId(), actor.userId(), user.roleCodes());
@@ -131,7 +132,7 @@ public class UserService {
         if (userRepository.existsByEmailAndIdNot(email, id)) {
             throw new DuplicateResourceException("Un utilisateur avec l'email '%s' existe déjà.".formatted(email));
         }
-        user.updateProfile(email, request.firstName().trim(), request.lastName().trim(), trimToNull(request.phone()));
+        user.updateProfile(email, request.firstName().trim(), request.lastName().trim(), TextNormalizer.trimToNull(request.phone()));
         log.info("Utilisateur {} modifié par {}", id, actor.userId());
         return toResponse(user);
     }
@@ -258,9 +259,5 @@ public class UserService {
 
     private UserResponse toResponse(User user) {
         return UserMapper.toResponse(user, clock.instant());
-    }
-
-    private static String trimToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 }

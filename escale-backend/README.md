@@ -3,8 +3,8 @@
 API REST d'ESCALE, logiciel de gestion des dossiers de transit, des documents douaniers et des stocks
 d'une compagnie de transit et de logistique.
 
-> **État d'avancement** : LOT 1 (fondations techniques) et LOT 2 (utilisateurs, rôles, permissions,
-> authentification JWT) livrés. Les modules métier (clients, transit...) arrivent dans les lots suivants.
+> **État d'avancement** : LOT 1 (fondations techniques), LOT 2 (utilisateurs, rôles, permissions,
+> authentification JWT) et LOT 3 (clients et contacts) livrés. Le module transit arrive au LOT 4.
 
 ## Stack
 
@@ -128,6 +128,12 @@ dès qu'un utilisateur existe.
 | GET | `/api/v1/roles`, `/api/v1/roles/{id}` | `ROLE_READ` |
 | POST / PUT / DELETE | `/api/v1/roles…`, `/api/v1/roles/{id}/permissions` | `ROLE_MANAGE` |
 | GET | `/api/v1/permissions` | `ROLE_READ` |
+| GET | `/api/v1/clients`, `/api/v1/clients/{id}`, `/api/v1/clients/code/{code}` | `CLIENT_READ` |
+| POST | `/api/v1/clients` | `CLIENT_CREATE` |
+| PUT | `/api/v1/clients/{id}` | `CLIENT_UPDATE` |
+| PATCH | `/api/v1/clients/{id}/activate`, `/deactivate` | `CLIENT_ACTIVATION` |
+| GET | `/api/v1/clients/{id}/contacts` | `CLIENT_READ` |
+| POST / PUT / DELETE | `/api/v1/clients/{id}/contacts…` | `CLIENT_UPDATE` |
 
 Tout autre endpoint exige une authentification ; être authentifié ne suffit jamais pour une opération
 métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
@@ -137,8 +143,9 @@ métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
 | Rôle | Permissions actuelles |
 |---|---|
 | `ADMIN` | toutes (verrouillé : ses permissions ne sont pas modifiables) |
-| `TRANSIT_MANAGER` | `USER_READ`, `ROLE_READ` |
-| `TRANSIT_AGENT`, `WAREHOUSE_KEEPER`, `ACCOUNTANT` | aucune pour l'instant |
+| `TRANSIT_MANAGER` | `USER_READ`, `ROLE_READ`, `CLIENT_READ`, `CLIENT_CREATE`, `CLIENT_UPDATE`, `CLIENT_ACTIVATION` |
+| `TRANSIT_AGENT` | `CLIENT_READ`, `CLIENT_CREATE`, `CLIENT_UPDATE` |
+| `WAREHOUSE_KEEPER`, `ACCOUNTANT` | `CLIENT_READ` |
 
 Les permissions des modules métier (dossiers, clients, stocks...) seront ajoutées par les migrations
 des lots correspondants. Les permissions sont définies par le code (`com.escale.permission.Permissions`)
@@ -171,6 +178,22 @@ et la base : l'API permet de composer des rôles, pas d'inventer des permissions
 - Le frontend et l'API doivent être servis depuis le **même site** (ex. `app.exemple.sn` et
   `api.exemple.sn`) pour que le cookie `SameSite=Strict` soit transmis.
 - `GET /api/v1/auth/me` fournit les permissions effectives pour adapter l'interface (l'API reste seule juge).
+
+## Clients
+
+- **Code client** attribué par le serveur (`CLI-00001`, séquence PostgreSQL : unique même en cas de
+  créations simultanées). Un code envoyé par le frontend est refusé (champ inconnu → 400).
+- **NINEA / NIF** facultatifs, normalisés (majuscules, sans espace ni séparateur, 5 à 20 caractères)
+  et uniques lorsqu'ils sont renseignés (`409 DUPLICATE_RESOURCE`).
+- **Pays** : code ISO 3166-1 alpha-2 vérifié contre la liste ISO.
+- **Aucune suppression** : un client est désactivé (`PATCH …/deactivate`) ; il reste consultable avec
+  son historique et ne pourra plus recevoir de nouveaux dossiers (LOT 4).
+- **Modification concurrente** : `PUT /clients/{id}` exige la `version` lue. Si un autre utilisateur a
+  modifié le client entre-temps : `409 CONCURRENT_MODIFICATION` (rien n'est écrasé ; recharger puis réessayer).
+- **Recherche** `GET /clients?q=&clientType=&status=&city=&countryCode=&page=&size=&sort=` ;
+  `q` cherche dans le code, la raison sociale (index trigramme), le NINEA, le NIF et l'email.
+- **Contacts** : email ou téléphone obligatoire ; au plus un contact principal par client
+  (garanti par un index unique) ; désigner un nouveau principal retire ce statut au précédent.
 
 ## Tests
 
@@ -270,7 +293,8 @@ com.escale
 ├── user/            comptes utilisateurs
 ├── role/            rôles
 ├── permission/      catalogue des permissions
-└── <module>/        (lots suivants) client, transit, ...
+├── client/          clients et contacts
+└── <module>/        (lots suivants) transit, ...
     ├── controller/  REST, sans logique métier
     ├── service/     règles métier, frontières transactionnelles
     ├── repository/  Spring Data JPA

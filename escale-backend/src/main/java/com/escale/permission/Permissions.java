@@ -17,6 +17,11 @@ public final class Permissions {
     public static final String ROLE_READ = "ROLE_READ";
     public static final String ROLE_MANAGE = "ROLE_MANAGE";
 
+    public static final String CLIENT_READ = "CLIENT_READ";
+    public static final String CLIENT_CREATE = "CLIENT_CREATE";
+    public static final String CLIENT_UPDATE = "CLIENT_UPDATE";
+    public static final String CLIENT_ACTIVATION = "CLIENT_ACTIVATION";
+
     private Permissions() {
     }
 }

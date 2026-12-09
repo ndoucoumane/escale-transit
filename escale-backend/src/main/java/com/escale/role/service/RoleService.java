@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 import com.escale.common.exception.BusinessException;
 import com.escale.common.exception.DuplicateResourceException;
 import com.escale.common.exception.ResourceNotFoundException;
+import com.escale.common.util.TextNormalizer;
 import com.escale.permission.entity.Permission;
 import com.escale.permission.service.PermissionService;
 import com.escale.role.RoleErrorCode;
@@ -70,7 +71,7 @@ public class RoleService {
         Set<Permission> permissions = permissionService.resolve(request.permissionCodes(), "permissionCodes");
         PrivilegeGuard.requireAll(actor, request.permissionCodes(), "Création du rôle");
 
-        Role role = Role.create(request.code(), request.name().trim(), trimToNull(request.description()));
+        Role role = Role.create(request.code(), request.name().trim(), TextNormalizer.trimToNull(request.description()));
         role.replacePermissions(permissions, actor.userId(), clock.instant());
         roleRepository.save(role);
         log.info("Rôle {} créé par {} avec les permissions {}", role.getCode(), actor.userId(), request.permissionCodes());
@@ -80,7 +81,7 @@ public class RoleService {
     @Transactional
     public RoleResponse update(AuthenticatedUser actor, UUID id, UpdateRoleRequest request) {
         Role role = findRole(id);
-        role.rename(request.name().trim(), trimToNull(request.description()));
+        role.rename(request.name().trim(), TextNormalizer.trimToNull(request.description()));
         log.info("Rôle {} modifié par {}", role.getCode(), actor.userId());
         return RoleMapper.toResponse(role);
     }
@@ -128,9 +129,5 @@ public class RoleService {
         Set<String> removed = new HashSet<>(current);
         removed.removeAll(target);
         return Stream.concat(added.stream(), removed.stream()).collect(Collectors.toSet());
-    }
-
-    private static String trimToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 }
