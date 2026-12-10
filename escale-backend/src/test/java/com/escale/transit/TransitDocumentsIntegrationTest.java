@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +33,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -351,6 +356,53 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(as(get("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant))
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].amount").value(450000));
+    }
+
+    // ---------------------------------------------------------------- pièces jointes
+
+    @Test
+    void attachmentsAreUploadedDownloadedAndRemovedWithTheirElement() throws Exception {
+        String dossierId = newDossier("Pièces jointes");
+        String blId = idOf(write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, bl("MEDU555")));
+        String feeId = idOf(write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, fee("PORT_TAX", 1000)));
+        byte[] pdf = "%PDF-1.7 facture".getBytes(StandardCharsets.US_ASCII);
+
+        String attachmentId = idOf(mockMvc.perform(as(multipart("/api/v1/transit/bills-of-lading/{id}/attachments", blId)
+                        .file(new MockMultipartFile("file", "BL MEDU555.pdf", "application/pdf", pdf)), agent))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.fileName").value("BL MEDU555.pdf"))
+                .andExpect(jsonPath("$.data.contentType").value("application/pdf"))
+                .andExpect(jsonPath("$.data.sizeBytes").value(pdf.length)));
+        mockMvc.perform(as(multipart("/api/v1/transit/bills-of-lading/{id}/attachments", blId)
+                        .file(new MockMultipartFile("file", "notes.pdf", "application/pdf", "texte".getBytes())), agent))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("file"));
+
+        mockMvc.perform(as(get("/api/v1/transit/bills-of-lading/{id}/attachments", blId), accountant))
+                .andExpect(jsonPath("$.data.length()").value(1));
+        mockMvc.perform(as(get("/api/v1/transit/attachments/{id}/content", attachmentId), accountant))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment;")))
+                .andExpect(content().bytes(pdf));
+
+        // Le comptable joint les justificatifs des frais, pas ceux des BL.
+        mockMvc.perform(as(multipart("/api/v1/transit/fees/{id}/attachments", feeId)
+                        .file(new MockMultipartFile("file", "quittance.pdf", "application/pdf", pdf)), accountant))
+                .andExpect(status().isCreated());
+        mockMvc.perform(as(multipart("/api/v1/transit/bills-of-lading/{id}/attachments", blId)
+                        .file(new MockMultipartFile("file", "bl.pdf", "application/pdf", pdf)), accountant))
+                .andExpect(status().isForbidden());
+        // Une pièce ne se supprime que par son propre élément.
+        mockMvc.perform(as(delete("/api/v1/transit/fees/{id}/attachments/{a}", feeId, attachmentId), agent))
+                .andExpect(status().isNotFound());
+
+        // Retirer le BL emporte ses pièces jointes.
+        mockMvc.perform(as(delete("/api/v1/transit/bills-of-lading/{id}", blId), agent)).andExpect(status().isNoContent());
+        mockMvc.perform(as(get("/api/v1/transit/attachments/{id}/content", attachmentId), agent))
+                .andExpect(status().isNotFound());
+        assertThat(jdbcTemplate.queryForObject("select count(*) from document_attachment_content", Long.class))
+                .isEqualTo(1L);
     }
 
     // ---------------------------------------------------------------- outils

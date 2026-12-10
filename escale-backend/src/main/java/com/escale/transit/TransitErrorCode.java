@@ -17,6 +17,8 @@ public enum TransitErrorCode implements ErrorCode {
     DECLARATION_NOT_DELETABLE(HttpStatus.CONFLICT),
     /** Un frais réglé ne se supprime pas : il doit d'abord repasser « à payer ». */
     FEE_NOT_DELETABLE(HttpStatus.CONFLICT),
+    /** Nombre maximal de pièces jointes atteint pour l'élément. */
+    ATTACHMENT_LIMIT_REACHED(HttpStatus.CONFLICT),
     /** Le conteneur est déjà rattaché à un autre dossier en cours. */
     CONTAINER_IN_USE(HttpStatus.CONFLICT),
     /** Les caractéristiques fournies contredisent celles du conteneur déjà enregistré. */

@@ -1,5 +1,6 @@
 package com.escale.transit.mapper;
 
+import com.escale.transit.dto.response.AttachmentResponse;
 import com.escale.transit.dto.response.BillOfLadingResponse;
 import com.escale.transit.dto.response.ContainerResponse;
 import com.escale.transit.dto.response.CustomsDeclarationResponse;
@@ -11,6 +12,7 @@ import com.escale.transit.entity.Container;
 import com.escale.transit.entity.CustomsDeclaration;
 import com.escale.transit.entity.DossierAssignment;
 import com.escale.transit.entity.DossierContainer;
+import com.escale.transit.entity.DocumentAttachment;
 import com.escale.transit.entity.DossierFee;
 import com.escale.transit.entity.TransitDossier;
 import com.escale.user.mapper.UserMapper;
@@ -81,6 +83,18 @@ public final class TransitDocumentMapper {
                 fee.getCreatedAt(),
                 fee.getUpdatedAt(),
                 fee.getVersion());
+    }
+
+    public static AttachmentResponse toResponse(DocumentAttachment attachment) {
+        return new AttachmentResponse(
+                attachment.getId(),
+                attachment.getOwnerType(),
+                attachment.getOwnerId(),
+                attachment.getFileName(),
+                attachment.getContentType(),
+                attachment.getSizeBytes(),
+                attachment.getSha256(),
+                attachment.getCreatedAt());
     }
 
     public static ContainerResponse toResponse(Container container) {

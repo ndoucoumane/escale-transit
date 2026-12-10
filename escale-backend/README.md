@@ -164,6 +164,9 @@ dès qu'un utilisateur existe.
 | POST / DELETE | `/api/v1/transit/dossiers/{id}/assignments…` | `TRANSIT_DOSSIER_ASSIGN` |
 | GET | `/api/v1/transit/fees/{id}` | `TRANSIT_DOSSIER_READ` |
 | POST / PUT / DELETE | `/api/v1/transit/dossiers/{id}/fees`, `/api/v1/transit/fees/{id}` | `TRANSIT_FEE_MANAGE` |
+| GET | `/api/v1/transit/{declarations,bills-of-lading,fees}/{id}/attachments`, `/attachments/{id}/content` | `TRANSIT_DOSSIER_READ` |
+| POST / DELETE | `/api/v1/transit/{declarations,bills-of-lading}/{id}/attachments…` | `TRANSIT_DOSSIER_UPDATE` |
+| POST / DELETE | `/api/v1/transit/fees/{id}/attachments…` | `TRANSIT_FEE_MANAGE` |
 
 Tout autre endpoint exige une authentification ; être authentifié ne suffit jamais pour une opération
 métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
@@ -289,6 +292,12 @@ Aucun ajout, modification ou suppression n'est possible sur un dossier clôturé
   Statut `TO_PAY` ou `PAID` ; un frais `PAID` exige `paidDate` (ni future, ni antérieure à la facture).
   Un frais réglé ne se supprime pas (`409 FEE_NOT_DELETABLE`) : il faut d'abord le repasser `TO_PAY`.
   Saisie et règlement : `TRANSIT_FEE_MANAGE` (le comptable peut gérer les frais sans modifier le dossier).
+- **Pièces jointes** des déclarations, BL et frais : `POST …/{id}/attachments` en `multipart/form-data`
+  (partie `file`). PDF, PNG ou JPEG uniquement, **reconnus à leur contenu** (signature du fichier), 10 Mo au
+  plus (`413 PAYLOAD_TOO_LARGE` au-delà), 20 par élément (`409 ATTACHMENT_LIMIT_REACHED`). Nom de fichier
+  assaini (sans chemin ni caractère de contrôle), empreinte SHA-256 conservée. Contenu stocké en base
+  (table séparée, jamais chargé par les listes) ; téléchargement par `GET /attachments/{id}/content`.
+  Une pièce jointe est supprimée avec son élément ; ajout et suppression impossibles sur un dossier terminé.
 - **Synthèse** `GET /dossiers/{id}/summary` : agents actifs, déclarations par statut, nombre de BL,
   conteneurs (nombre, poids brut total, colis), frais par devise (`fees` : nombre, total, réglé, reste à payer),
   dernier changement de statut.

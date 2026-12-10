@@ -177,7 +177,12 @@ class SecurityMatrixIntegrationTest extends AbstractIntegrationTest {
                 // Frais : le comptable les gère, le magasinier les consulte seulement.
                 Arguments.of(HttpMethod.POST, base + "transit/dossiers/" + ID + "/fees", fee, List.of("WAREHOUSE_KEEPER")),
                 Arguments.of(HttpMethod.PUT, base + "transit/fees/" + ID, fee, List.of("WAREHOUSE_KEEPER")),
-                Arguments.of(HttpMethod.DELETE, base + "transit/fees/" + ID, null, List.of("WAREHOUSE_KEEPER")));
+                Arguments.of(HttpMethod.DELETE, base + "transit/fees/" + ID, null, List.of("WAREHOUSE_KEEPER")),
+                // Pièces jointes : mêmes droits que l'élément auquel elles appartiennent.
+                Arguments.of(HttpMethod.DELETE, base + "transit/declarations/" + ID + "/attachments/" + ID, null, readOnly),
+                Arguments.of(HttpMethod.DELETE, base + "transit/bills-of-lading/" + ID + "/attachments/" + ID, null, readOnly),
+                Arguments.of(HttpMethod.DELETE, base + "transit/fees/" + ID + "/attachments/" + ID, null,
+                        List.of("WAREHOUSE_KEEPER")));
     }
 
     private static MockHttpServletRequestBuilder withBody(MockHttpServletRequestBuilder request, String body) {

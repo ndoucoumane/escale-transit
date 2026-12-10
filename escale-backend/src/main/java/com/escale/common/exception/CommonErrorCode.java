@@ -15,6 +15,8 @@ public enum CommonErrorCode implements ErrorCode {
     CONCURRENT_MODIFICATION(HttpStatus.CONFLICT),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT),
     BUSINESS_RULE_VIOLATION(HttpStatus.UNPROCESSABLE_ENTITY),
+    /** Fichier ou requête au-delà de la taille autorisée. */
+    PAYLOAD_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;
