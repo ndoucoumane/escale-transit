@@ -10,6 +10,7 @@ import java.util.UUID;
 import com.escale.common.exception.BusinessException;
 import com.escale.common.exception.DuplicateResourceException;
 import com.escale.common.exception.ResourceNotFoundException;
+import com.escale.common.exception.ValidationException;
 import com.escale.common.pagination.PageResponse;
 import com.escale.common.pagination.SortableFields;
 import com.escale.common.persistence.OptimisticVersion;
@@ -21,6 +22,7 @@ import com.escale.transit.dto.response.CustomsDeclarationResponse;
 import com.escale.transit.entity.CustomsDeclaration;
 import com.escale.transit.entity.CustomsDeclaration.DeclarationDetails;
 import com.escale.transit.entity.TransitDossier;
+import com.escale.transit.enums.CustomsCircuit;
 import com.escale.transit.enums.CustomsStatus;
 import com.escale.transit.mapper.TransitDocumentMapper;
 import com.escale.transit.repository.CustomsDeclarationRepository;
@@ -80,7 +82,7 @@ public class CustomsDeclarationService {
         DeclarationDetails details = normalize(request.declarationNumber(), request.declarationDate(),
                 request.customsOffice(), request.customsRegime(),
                 request.customsStatus() != null ? request.customsStatus() : CustomsStatus.DRAFT,
-                request.customsReference(), request.notes());
+                request.customsCircuit(), request.customsReference(), request.notes());
         if (repository.existsByCustomsOfficeAndDeclarationNumber(details.customsOffice(), details.declarationNumber())) {
             throw duplicate(details);
         }
@@ -96,8 +98,8 @@ public class CustomsDeclarationService {
         dossier.assertEditable();
         OptimisticVersion.check(declaration, request.version(), "La déclaration " + declaration.getDeclarationNumber());
         DeclarationDetails details = normalize(request.declarationNumber(), request.declarationDate(),
-                request.customsOffice(), request.customsRegime(), request.customsStatus(), request.customsReference(),
-                request.notes());
+                request.customsOffice(), request.customsRegime(), request.customsStatus(), request.customsCircuit(),
+                request.customsReference(), request.notes());
         if (repository.existsByCustomsOfficeAndDeclarationNumberAndIdNot(details.customsOffice(),
                 details.declarationNumber(), id)) {
             throw duplicate(details);
@@ -121,14 +123,20 @@ public class CustomsDeclarationService {
     }
 
     private DeclarationDetails normalize(String number, LocalDate date, String office, String regime,
-                                         CustomsStatus status, String reference, String notes) {
+                                         CustomsStatus status, CustomsCircuit circuit, String reference,
+                                         String notes) {
         TransitReferences.notInFuture(date, clock, businessZone, "declarationDate");
+        if (circuit != null && status == CustomsStatus.DRAFT) {
+            throw ValidationException.ofField("customsCircuit",
+                    "Le circuit est attribué par la douane après le dépôt de la déclaration.");
+        }
         return new DeclarationDetails(
                 TransitReferences.documentNumber(number, "declarationNumber"),
                 date,
                 TransitReferences.upperOrNull(office),
                 TransitReferences.upperOrNull(regime),
                 status,
+                circuit,
                 TextNormalizer.trimToNull(reference),
                 TextNormalizer.trimToNull(notes));
     }

@@ -11,6 +11,7 @@ import com.escale.transit.dto.response.TransitDossierSummaryResponse;
 import com.escale.transit.dto.response.TransitDossierSummaryResponse.Assignee;
 import com.escale.transit.dto.response.TransitDossierSummaryResponse.Containers;
 import com.escale.transit.dto.response.TransitDossierSummaryResponse.Declarations;
+import com.escale.transit.dto.response.TransitDossierSummaryResponse.FeeTotal;
 import com.escale.transit.dto.response.TransitDossierSummaryResponse.LastStatusChange;
 import com.escale.transit.entity.DossierStatusHistory;
 import com.escale.transit.entity.TransitDossier;
@@ -19,6 +20,7 @@ import com.escale.transit.repository.BillOfLadingRepository;
 import com.escale.transit.repository.CustomsDeclarationRepository;
 import com.escale.transit.repository.DossierAssignmentRepository;
 import com.escale.transit.repository.DossierContainerRepository;
+import com.escale.transit.repository.DossierFeeRepository;
 import com.escale.transit.repository.DossierStatusHistoryRepository;
 import com.escale.user.mapper.UserMapper;
 import org.springframework.stereotype.Service;
@@ -35,18 +37,21 @@ public class TransitDossierSummaryService {
     private final DossierContainerRepository containerRepository;
     private final DossierAssignmentRepository assignmentRepository;
     private final DossierStatusHistoryRepository historyRepository;
+    private final DossierFeeRepository feeRepository;
 
     public TransitDossierSummaryService(TransitDossierFinder dossiers, CustomsDeclarationRepository declarationRepository,
                                         BillOfLadingRepository billOfLadingRepository,
                                         DossierContainerRepository containerRepository,
                                         DossierAssignmentRepository assignmentRepository,
-                                        DossierStatusHistoryRepository historyRepository) {
+                                        DossierStatusHistoryRepository historyRepository,
+                                        DossierFeeRepository feeRepository) {
         this.dossiers = dossiers;
         this.declarationRepository = declarationRepository;
         this.billOfLadingRepository = billOfLadingRepository;
         this.containerRepository = containerRepository;
         this.assignmentRepository = assignmentRepository;
         this.historyRepository = historyRepository;
+        this.feeRepository = feeRepository;
     }
 
     public TransitDossierSummaryResponse summarize(UUID dossierId) {
@@ -61,6 +66,13 @@ public class TransitDossierSummaryService {
                 .stream()
                 .map(a -> new Assignee(UserMapper.toSummary(a.getUser()), a.getRoleInDossier(), a.getAssignedAt()))
                 .toList();
+        List<FeeTotal> fees = feeRepository.loadTotalsByCurrency(dossierId).stream()
+                .map(row -> {
+                    BigDecimal total = toBigDecimal(row[2]);
+                    BigDecimal paid = toBigDecimal(row[3]);
+                    return new FeeTotal((String) row[0], ((Number) row[1]).longValue(), total, paid, total.subtract(paid));
+                })
+                .toList();
         List<DossierStatusHistory> history = historyRepository.findByDossierIdOrderByEntryOrderAsc(dossierId);
         DossierStatusHistory last = history.isEmpty() ? null : history.get(history.size() - 1);
 
@@ -74,6 +86,7 @@ public class TransitDossierSummaryService {
                 new Declarations(byStatus.values().stream().mapToLong(Long::longValue).sum(), byStatus),
                 billOfLadingRepository.countByDossierId(dossierId),
                 new Containers(((Number) totals[0]).longValue(), toBigDecimal(totals[1]), ((Number) totals[2]).longValue()),
+                fees,
                 last == null ? null : new LastStatusChange(last.getNewStatus(), last.getChangedAt(),
                         UserMapper.toSummary(last.getChangedBy())),
                 dossier.getCreatedAt(),

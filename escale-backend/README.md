@@ -156,12 +156,14 @@ dès qu'un utilisateur existe.
 | PATCH | `/api/v1/transit/dossiers/{id}/status` | `TRANSIT_DOSSIER_UPDATE` (+ `TRANSIT_DOSSIER_CLOSE` pour clôturer, annuler, rouvrir) |
 | PATCH | `/api/v1/transit/dossiers/{id}/archive` | `TRANSIT_DOSSIER_ARCHIVE` |
 | GET | `/api/v1/transit/dossiers/{id}/summary` | `TRANSIT_DOSSIER_READ` |
-| GET | `/api/v1/transit/dossiers/{id}/declarations`, `/bills-of-lading`, `/containers`, `/assignments` | `TRANSIT_DOSSIER_READ` |
+| GET | `/api/v1/transit/dossiers/{id}/declarations`, `/bills-of-lading`, `/containers`, `/assignments`, `/fees` | `TRANSIT_DOSSIER_READ` |
 | GET | `/api/v1/transit/declarations?number=`, `/declarations/{id}` | `TRANSIT_DOSSIER_READ` |
 | GET | `/api/v1/transit/bills-of-lading?number=`, `/bills-of-lading/{id}` | `TRANSIT_DOSSIER_READ` |
 | GET | `/api/v1/transit/containers/search?number=`, `/containers/{id}` | `TRANSIT_DOSSIER_READ` |
 | POST / PUT / DELETE | déclarations, BL, conteneurs d'un dossier | `TRANSIT_DOSSIER_UPDATE` |
 | POST / DELETE | `/api/v1/transit/dossiers/{id}/assignments…` | `TRANSIT_DOSSIER_ASSIGN` |
+| GET | `/api/v1/transit/fees/{id}` | `TRANSIT_DOSSIER_READ` |
+| POST / PUT / DELETE | `/api/v1/transit/dossiers/{id}/fees`, `/api/v1/transit/fees/{id}` | `TRANSIT_FEE_MANAGE` |
 
 Tout autre endpoint exige une authentification ; être authentifié ne suffit jamais pour une opération
 métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
@@ -171,9 +173,10 @@ métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
 | Rôle | Permissions actuelles |
 |---|---|
 | `ADMIN` | toutes (verrouillé : ses permissions ne sont pas modifiables) |
-| `TRANSIT_MANAGER` | `USER_READ`, `ROLE_READ`, toutes les permissions `CLIENT_*` et `TRANSIT_DOSSIER_*` (dont `ASSIGN`) |
-| `TRANSIT_AGENT` | `CLIENT_READ`, `CLIENT_CREATE`, `CLIENT_UPDATE`, `TRANSIT_DOSSIER_READ`, `TRANSIT_DOSSIER_CREATE`, `TRANSIT_DOSSIER_UPDATE` |
-| `WAREHOUSE_KEEPER`, `ACCOUNTANT` | `CLIENT_READ`, `TRANSIT_DOSSIER_READ` |
+| `TRANSIT_MANAGER` | `USER_READ`, `ROLE_READ`, toutes les permissions `CLIENT_*` et `TRANSIT_DOSSIER_*` (dont `ASSIGN`), `TRANSIT_FEE_MANAGE` |
+| `TRANSIT_AGENT` | `CLIENT_READ`, `CLIENT_CREATE`, `CLIENT_UPDATE`, `TRANSIT_DOSSIER_READ`, `TRANSIT_DOSSIER_CREATE`, `TRANSIT_DOSSIER_UPDATE`, `TRANSIT_FEE_MANAGE` |
+| `ACCOUNTANT` | `CLIENT_READ`, `TRANSIT_DOSSIER_READ`, `TRANSIT_FEE_MANAGE` |
+| `WAREHOUSE_KEEPER` | `CLIENT_READ`, `TRANSIT_DOSSIER_READ` |
 
 Les permissions des modules métier (dossiers, clients, stocks...) seront ajoutées par les migrations
 des lots correspondants. Les permissions sont définies par le code (`com.escale.permission.Permissions`)
@@ -254,7 +257,7 @@ et la base : l'API permet de composer des rôles, pas d'inventer des permissions
   Tri : `dossierNumber`, `createdAt`, `updatedAt`, `departureDate`, `arrivalDate`, `estimatedDeliveryDate`,
   `priorityRank` (priorité métier LOW < NORMAL < HIGH < URGENT).
 
-## Déclarations, BL, conteneurs, affectations
+## Déclarations, BL, conteneurs, affectations, frais
 
 Aucun ajout, modification ou suppression n'est possible sur un dossier clôturé, annulé ou archivé
 (`409 DOSSIER_NOT_EDITABLE`). Les modifications exigent la `version` lue.
@@ -262,7 +265,9 @@ Aucun ajout, modification ou suppression n'est possible sur un dossier clôturé
 - **Déclarations en douane** : numéro normalisé (majuscules, sans espace), unique **par bureau de douane**.
   Statut douanier `DRAFT → LODGED → UNDER_INSPECTION → RELEASED`, ou `REJECTED` / `CANCELLED`.
   Seule une déclaration `DRAFT` peut être supprimée ; une déclaration déposée s'annule
-  (`409 DECLARATION_NOT_DELETABLE`).
+  (`409 DECLARATION_NOT_DELETABLE`). Circuit de dédouanement `customsCircuit` attribué par la douane :
+  `GREEN` (bon à enlever), `YELLOW` (contrôle documentaire), `RED` (visite physique) ; interdit sur un
+  brouillon (`400`, champ `customsCircuit`).
 - **BL** : numéro unique **au sein d'un dossier** (un BL master de groupage peut concerner plusieurs dossiers).
   Type `MASTER`, `HOUSE` ou `OTHER` ; pour `OTHER`, la précision `blTypeOther` (100 caractères) est obligatoire.
   Elle est effacée dès que le type redevient `MASTER` ou `HOUSE`. Les BL `OTHER` antérieurs à la migration V5
@@ -278,8 +283,15 @@ Aucun ajout, modification ou suppression n'est possible sur un dossier clôturé
   Retirer une affectation la clôture (`unassignedAt`) : l'historique est complet (`?includeHistory=true`).
   `assignedUser` du dossier reflète toujours l'affectation `LEAD` active ; le modifier via `PUT` du dossier
   exige aussi `TRANSIT_DOSSIER_ASSIGN` (sauf un agent se désignant lui-même à la création).
+- **Frais** : `BAD_INVOICE` (facture BAD), `PORT_TAX` (taxe de port), `HANDLING` (manutention), `BSC`,
+  `ESCORT` (escorte), `BRIGADE` ou `OTHER` (précision `feeTypeOther` obligatoire, effacée pour les autres types).
+  Montant positif, devise ISO 4217 (`XOF` par défaut), n° de facture ou quittance, bénéficiaire, date de facture.
+  Statut `TO_PAY` ou `PAID` ; un frais `PAID` exige `paidDate` (ni future, ni antérieure à la facture).
+  Un frais réglé ne se supprime pas (`409 FEE_NOT_DELETABLE`) : il faut d'abord le repasser `TO_PAY`.
+  Saisie et règlement : `TRANSIT_FEE_MANAGE` (le comptable peut gérer les frais sans modifier le dossier).
 - **Synthèse** `GET /dossiers/{id}/summary` : agents actifs, déclarations par statut, nombre de BL,
-  conteneurs (nombre, poids brut total, colis), dernier changement de statut.
+  conteneurs (nombre, poids brut total, colis), frais par devise (`fees` : nombre, total, réglé, reste à payer),
+  dernier changement de statut.
 - **Recherche des dossiers** : critères supplémentaires `declarationNumber`, `blNumber`, `containerNumber`
   (fragments) ; `assignedUserId` couvre toute affectation active (principal ou appui).
 

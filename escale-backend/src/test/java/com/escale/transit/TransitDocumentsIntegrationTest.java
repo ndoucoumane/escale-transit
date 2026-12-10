@@ -79,9 +79,11 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
 
         Map<String, Object> lodged = declaration("10S-2026-00123", "Dakar Port");
         lodged.put("customsStatus", "LODGED");
+        lodged.put("customsCircuit", "YELLOW");
         lodged.put("version", 0);
         write(put("/api/v1/transit/declarations/{id}", id), agent, lodged)
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.customsCircuit").value("YELLOW"))
                 .andExpect(jsonPath("$.data.deletable").value(false));
         mockMvc.perform(as(delete("/api/v1/transit/declarations/{id}", id), agent))
                 .andExpect(status().isConflict())
@@ -274,6 +276,11 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
         released.put("customsStatus", "RELEASED");
         write(post("/api/v1/transit/dossiers/{id}/declarations", dossierId), agent, released);
         write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, bl("MEDU9876543"));
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, fee("PORT_TAX", 100000));
+        Map<String, Object> paidFee = fee("HANDLING", 50000.50);
+        paidFee.put("paymentStatus", "PAID");
+        paidFee.put("paidDate", "2026-12-02");
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, paidFee);
         Map<String, Object> c1 = container("CSQU3054383", "DRY", 20);
         c1.put("grossWeightKg", 12000.50);
         Map<String, Object> c2 = container("MSKU9070323", "DRY", 40);
@@ -290,6 +297,11 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.containers.count").value(2))
                 .andExpect(jsonPath("$.data.containers.totalGrossWeightKg").value(32000.5))
                 .andExpect(jsonPath("$.data.containers.totalPackages").value(800))
+                .andExpect(jsonPath("$.data.fees[0].currency").value("XOF"))
+                .andExpect(jsonPath("$.data.fees[0].count").value(2))
+                .andExpect(jsonPath("$.data.fees[0].total").value(150000.5))
+                .andExpect(jsonPath("$.data.fees[0].paid").value(50000.5))
+                .andExpect(jsonPath("$.data.fees[0].toPay").value(100000))
                 .andExpect(jsonPath("$.data.activeAssignees[0].role").value("LEAD"))
                 .andExpect(jsonPath("$.data.lastStatusChange.status").value("DRAFT"));
 
@@ -299,6 +311,46 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
                     .andExpect(jsonPath("$.data.totalElements").value(1))
                     .andExpect(jsonPath("$.data.content[0].id").value(dossierId));
         }
+    }
+
+    // ---------------------------------------------------------------- frais
+
+    @Test
+    void feesAreRecordedPaidAndOnlyDeletedWhileUnpaid() throws Exception {
+        String dossierId = newDossier("Frais");
+
+        Map<String, Object> other = fee("OTHER", 30000);
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, other)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("feeTypeOther"));
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, fee("BAD_INVOICE", -1))
+                .andExpect(status().isBadRequest());
+
+        // Le comptable saisit et règle les frais (TRANSIT_FEE_MANAGE) sans pouvoir modifier le reste du dossier.
+        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant, fee("BAD_INVOICE", 450000))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.currency").value("XOF"))
+                .andExpect(jsonPath("$.data.paymentStatus").value("TO_PAY"))
+                .andExpect(jsonPath("$.data.deletable").value(true)));
+
+        Map<String, Object> paid = fee("BAD_INVOICE", 450000);
+        paid.put("paymentStatus", "PAID");
+        paid.put("version", 0);
+        write(put("/api/v1/transit/fees/{id}", id), accountant, paid)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("paidDate"));
+        paid.put("paidDate", "2026-12-02");
+        write(put("/api/v1/transit/fees/{id}", id), accountant, paid)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.data.deletable").value(false));
+        mockMvc.perform(as(delete("/api/v1/transit/fees/{id}", id), agent))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("FEE_NOT_DELETABLE"));
+
+        mockMvc.perform(as(get("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].amount").value(450000));
     }
 
     // ---------------------------------------------------------------- outils
@@ -331,6 +383,10 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
 
     private static Map<String, Object> bl(String number) {
         return new HashMap<>(Map.of("blNumber", number, "blType", "MASTER", "shippingCompany", "MSC"));
+    }
+
+    private static Map<String, Object> fee(String type, Number amount) {
+        return new HashMap<>(Map.of("feeType", type, "amount", amount, "feeDate", "2026-12-01"));
     }
 
     private static Map<String, Object> container(String number, String type, Integer size) {

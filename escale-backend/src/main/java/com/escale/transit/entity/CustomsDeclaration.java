@@ -3,6 +3,7 @@ package com.escale.transit.entity;
 import java.time.LocalDate;
 
 import com.escale.common.persistence.AuditableEntity;
+import com.escale.transit.enums.CustomsCircuit;
 import com.escale.transit.enums.CustomsStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -43,6 +44,11 @@ public class CustomsDeclaration extends AuditableEntity {
     @Column(name = "customs_status", nullable = false, length = 20)
     private CustomsStatus customsStatus;
 
+    /** Circuit de dédouanement attribué par la douane après le dépôt ; toujours nul sur un brouillon. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "customs_circuit", length = 10)
+    private CustomsCircuit customsCircuit;
+
     @Column(name = "customs_reference", length = 100)
     private String customsReference;
 
@@ -70,12 +76,13 @@ public class CustomsDeclaration extends AuditableEntity {
         this.customsOffice = details.customsOffice();
         this.customsRegime = details.customsRegime();
         this.customsStatus = details.customsStatus();
+        this.customsCircuit = details.customsCircuit();
         this.customsReference = details.customsReference();
         this.notes = details.notes();
     }
 
     public record DeclarationDetails(String declarationNumber, LocalDate declarationDate, String customsOffice,
-                                     String customsRegime, CustomsStatus customsStatus, String customsReference,
-                                     String notes) {
+                                     String customsRegime, CustomsStatus customsStatus, CustomsCircuit customsCircuit,
+                                     String customsReference, String notes) {
     }
 }

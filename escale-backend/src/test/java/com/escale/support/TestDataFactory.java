@@ -52,6 +52,7 @@ public class TestDataFactory {
                 "DELETE FROM dossier_assignment",
                 "DELETE FROM dossier_container",
                 "DELETE FROM container",
+                "DELETE FROM dossier_fee",
                 "DELETE FROM bill_of_lading",
                 "DELETE FROM customs_declaration",
                 "DELETE FROM dossier_status_history",
