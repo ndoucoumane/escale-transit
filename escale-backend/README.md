@@ -264,6 +264,9 @@ Aucun ajout, modification ou suppression n'est possible sur un dossier clôturé
   Seule une déclaration `DRAFT` peut être supprimée ; une déclaration déposée s'annule
   (`409 DECLARATION_NOT_DELETABLE`).
 - **BL** : numéro unique **au sein d'un dossier** (un BL master de groupage peut concerner plusieurs dossiers).
+  Type `MASTER`, `HOUSE` ou `OTHER` ; pour `OTHER`, la précision `blTypeOther` (100 caractères) est obligatoire.
+  Elle est effacée dès que le type redevient `MASTER` ou `HOUSE`. Les BL `OTHER` antérieurs à la migration V5
+  restent valides sans précision, jusqu'à leur prochaine modification.
 - **Conteneurs** : référentiel unique par numéro ISO 6346 (format et chiffre de contrôle vérifiés),
   distinct de son rattachement au dossier (scellé, marchandise, poids brut, colis). Un conteneur inconnu est
   enregistré (type et taille requis) ; un conteneur connu est réutilisé sans jamais être modifié en silence

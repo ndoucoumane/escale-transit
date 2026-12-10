@@ -47,6 +47,7 @@ public final class TransitDocumentMapper {
                 dossier.getDossierNumber(),
                 bl.getBlNumber(),
                 bl.getBlType(),
+                bl.getBlTypeOther(),
                 bl.getShippingCompany(),
                 bl.getVesselName(),
                 bl.getPortOfLoading(),

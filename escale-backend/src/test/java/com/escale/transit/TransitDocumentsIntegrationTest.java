@@ -115,6 +115,33 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(as(get("/api/v1/transit/bills-of-lading/{id}", id), agent)).andExpect(status().isNotFound());
     }
 
+    @Test
+    void otherBillOfLadingTypeKeepsItsPrecisionUntilAStandardTypeIsChosen() throws Exception {
+        String dossierId = newDossier("BL de type autre");
+
+        Map<String, Object> other = bl("SWB001");
+        other.put("blType", "OTHER");
+        write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, other)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("blTypeOther"));
+
+        other.put("blTypeOther", "  Sea   Waybill ");
+        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, other)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.blType").value("OTHER"))
+                .andExpect(jsonPath("$.data.blTypeOther").value("Sea Waybill")));
+
+        Map<String, Object> house = bl("SWB001");
+        house.put("blType", "HOUSE");
+        house.put("blTypeOther", "Sea Waybill");
+        house.put("version", 0);
+        write(put("/api/v1/transit/bills-of-lading/{id}", id), agent, house)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.blType").value("HOUSE"))
+                .andExpect(jsonPath("$.data.blTypeOther").doesNotExist());
+    }
+
     // ---------------------------------------------------------------- conteneurs
 
     @Test

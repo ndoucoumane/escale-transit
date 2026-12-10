@@ -84,14 +84,33 @@ class BillOfLadingServiceTest {
     @Test
     void blOfClosedDossierCannotBeDeleted() {
         BillOfLading bl = BillOfLading.create(closed, new BillOfLading.BillOfLadingDetails(
-                "MEDU1", BillOfLadingType.MASTER, null, null, null, null, null, null));
+                "MEDU1", BillOfLadingType.MASTER, null, null, null, null, null, null, null));
         when(repository.findWithDossierById(bl.getId())).thenReturn(Optional.of(bl));
 
         assertThatThrownBy(() -> service.delete(bl.getId()))
                 .extracting("errorCode").isEqualTo(TransitErrorCode.DOSSIER_NOT_EDITABLE);
     }
 
+    @Test
+    void otherTypeRequiresPrecisionWhichStandardTypesDiscard() {
+        assertThatThrownBy(() -> service.create(dossier.getId(), typed("MEDU125", BillOfLadingType.OTHER, "   ")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("Précisez le type de connaissement");
+
+        when(repository.saveAndFlush(any(BillOfLading.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        assertThat(service.create(dossier.getId(), typed("MEDU126", BillOfLadingType.OTHER, "  Sea   Waybill ")).blTypeOther())
+                .isEqualTo("Sea Waybill");
+        // Une précision envoyée avec un type standard (ex. retour d'OTHER à MASTER) est effacée.
+        assertThat(service.create(dossier.getId(), typed("MEDU127", BillOfLadingType.MASTER, "Sea Waybill")).blTypeOther())
+                .isNull();
+    }
+
     private BillOfLadingRequest bl(String number, LocalDate shipment, LocalDate arrival) {
-        return new BillOfLadingRequest(number, BillOfLadingType.MASTER, "MSC", null, null, null, shipment, arrival, null);
+        return new BillOfLadingRequest(number, BillOfLadingType.MASTER, null, "MSC", null, null, null, shipment, arrival,
+                null);
+    }
+
+    private BillOfLadingRequest typed(String number, BillOfLadingType type, String precision) {
+        return new BillOfLadingRequest(number, type, precision, "MSC", null, null, null, null, null, null);
     }
 }
