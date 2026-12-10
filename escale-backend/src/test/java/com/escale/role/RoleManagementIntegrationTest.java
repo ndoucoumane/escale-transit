@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import com.escale.permission.Permissions;
 import com.escale.role.entity.Role;
@@ -71,6 +72,32 @@ class RoleManagementIntegrationTest extends AbstractIntegrationTest {
 
         mockMvc.perform(as(delete("/api/v1/roles/{id}", id), "admin@escale.test"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void getAndRenameRoleButNeverChangeItsCode() throws Exception {
+        data.user("admin@escale.test", "ADMIN");
+        Role agent = roleRepository.findByCode("TRANSIT_AGENT").orElseThrow();
+
+        mockMvc.perform(as(get("/api/v1/roles/{id}", agent.getId()), "admin@escale.test"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.code").value("TRANSIT_AGENT"))
+                .andExpect(jsonPath("$.data.systemRole").value(true));
+
+        mockMvc.perform(as(put("/api/v1/roles/{id}", agent.getId()), "admin@escale.test")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(auth.json(Map.of("name", "  Déclarant  ", "description", "Agent déclarant en douane"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Déclarant"))
+                .andExpect(jsonPath("$.data.code").value("TRANSIT_AGENT"));
+
+        // Le code n'est pas un champ modifiable : le transmettre est refusé.
+        mockMvc.perform(as(put("/api/v1/roles/{id}", agent.getId()), "admin@escale.test")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(auth.json(Map.of("name", "X", "code", "PIRATE"))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(as(get("/api/v1/roles/{id}", UUID.randomUUID()), "admin@escale.test"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
