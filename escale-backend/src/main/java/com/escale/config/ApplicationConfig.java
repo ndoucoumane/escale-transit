@@ -1,7 +1,9 @@
 package com.escale.config;
 
 import java.time.Clock;
+import java.time.ZoneId;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -20,5 +22,14 @@ public class ApplicationConfig {
     @Bean
     public Clock clock() {
         return Clock.systemUTC();
+    }
+
+    /**
+     * Fuseau métier de la compagnie : année de numérotation des dossiers, bornes des recherches par date,
+     * « aujourd'hui » pour les règles de dates. Les instants restent stockés et échangés en UTC.
+     */
+    @Bean
+    public ZoneId businessZone(@Value("${escale.business.time-zone:Africa/Dakar}") String zone) {
+        return ZoneId.of(zone);
     }
 }

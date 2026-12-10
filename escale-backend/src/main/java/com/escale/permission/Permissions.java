@@ -22,6 +22,12 @@ public final class Permissions {
     public static final String CLIENT_UPDATE = "CLIENT_UPDATE";
     public static final String CLIENT_ACTIVATION = "CLIENT_ACTIVATION";
 
+    public static final String TRANSIT_DOSSIER_READ = "TRANSIT_DOSSIER_READ";
+    public static final String TRANSIT_DOSSIER_CREATE = "TRANSIT_DOSSIER_CREATE";
+    public static final String TRANSIT_DOSSIER_UPDATE = "TRANSIT_DOSSIER_UPDATE";
+    public static final String TRANSIT_DOSSIER_CLOSE = "TRANSIT_DOSSIER_CLOSE";
+    public static final String TRANSIT_DOSSIER_ARCHIVE = "TRANSIT_DOSSIER_ARCHIVE";
+
     private Permissions() {
     }
 }

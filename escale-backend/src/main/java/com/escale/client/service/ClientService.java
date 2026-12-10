@@ -22,6 +22,7 @@ import com.escale.common.pagination.PageResponse;
 import com.escale.common.pagination.SortableFields;
 import com.escale.common.persistence.OptimisticVersion;
 import com.escale.common.util.TextNormalizer;
+import com.escale.common.validation.CountryCodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
@@ -46,7 +47,6 @@ public class ClientService {
 
     static final String CODE_FORMAT = "CLI-%05d";
     private static final Pattern FISCAL_IDENTIFIER = Pattern.compile("^[A-Z0-9]{5,20}$");
-    private static final Set<String> ISO_COUNTRIES = Set.of(Locale.getISOCountries());
     private static final Logger log = LoggerFactory.getLogger(ClientService.class);
 
     private final ClientRepository clientRepository;
@@ -132,10 +132,7 @@ public class ClientService {
 
     private ClientDetails normalize(String companyName, ClientType clientType, String ninea, String nif, String email,
                                     String phone, String address, String city, String countryCode, String notes) {
-        String normalizedCountry = countryCode.trim().toUpperCase(Locale.ROOT);
-        if (!ISO_COUNTRIES.contains(normalizedCountry)) {
-            throw ValidationException.ofField("countryCode", "Code pays ISO inconnu : " + normalizedCountry);
-        }
+        String normalizedCountry = CountryCodes.normalizeOrNull(countryCode, "countryCode");
         return new ClientDetails(
                 TextNormalizer.collapseWhitespace(companyName),
                 clientType,

@@ -1,0 +1,32 @@
+package com.escale.transit;
+
+import com.escale.common.exception.ErrorCode;
+import org.springframework.http.HttpStatus;
+
+public enum TransitErrorCode implements ErrorCode {
+
+    /** Transition de statut non prévue par le cycle de vie. */
+    INVALID_STATUS_TRANSITION(HttpStatus.CONFLICT),
+    /** Dossier clôturé, annulé ou archivé : plus modifiable. */
+    DOSSIER_NOT_EDITABLE(HttpStatus.CONFLICT),
+    /** Seuls les dossiers clôturés ou annulés peuvent être archivés. */
+    DOSSIER_NOT_ARCHIVABLE(HttpStatus.CONFLICT),
+    /** Un client désactivé ne peut pas recevoir de nouveau dossier. */
+    CLIENT_INACTIVE(HttpStatus.UNPROCESSABLE_ENTITY);
+
+    private final HttpStatus status;
+
+    TransitErrorCode(HttpStatus status) {
+        this.status = status;
+    }
+
+    @Override
+    public String code() {
+        return name();
+    }
+
+    @Override
+    public HttpStatus status() {
+        return status;
+    }
+}
