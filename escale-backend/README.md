@@ -3,8 +3,10 @@
 API REST d'ESCALE, logiciel de gestion des dossiers de transit, des documents douaniers et des stocks
 d'une compagnie de transit et de logistique.
 
-> **État d'avancement** : LOT 1 (fondations), LOT 2 (sécurité), LOT 3 (clients), LOT 4 (dossiers de
-> transit) et LOT 5 (déclarations douanières, BL, conteneurs, affectations, synthèse) livrés.
+> **État d'avancement** : socle et module transit livrés (LOT 1 à 6) : sécurité, utilisateurs et rôles,
+> clients, dossiers de transit, déclarations douanières, BL, conteneurs, affectations. Hors périmètre à ce
+> jour : gestion documentaire (fichiers), finances, stocks et entrepôts, notifications, intégration
+> Orbis Infinity.
 
 ## Stack
 
@@ -68,6 +70,17 @@ Dates et heures : la JVM conteneurisée, les sessions PostgreSQL (`SET TIME ZONE
 Jackson travaillent en **UTC**. Les instants sont sérialisés au format ISO-8601 (`2026-12-09T12:00:00Z`).
 
 ## Démarrage
+
+### Avec make (recommandé)
+
+```bash
+make env     # première fois : crée .env avec des secrets générés et affiche le mot de passe admin
+make dev     # démarre PostgreSQL puis l'API (profil dev) ; Swagger : http://localhost:8080/swagger-ui.html
+make help    # toutes les commandes : db, db-reset, psql, up, down, logs, test, test-unit, test-it, build...
+```
+
+`make` ignore les variables `DB_*` / `JWT_SECRET` éventuellement exportées par le shell (autre projet),
+qui primeraient sinon sur `.env`. `make env` ne remplace jamais un `.env` existant.
 
 ### PostgreSQL seul, API depuis l'IDE ou Maven
 
@@ -267,18 +280,34 @@ Aucun ajout, modification ou suppression n'est possible sur un dossier clôturé
 - **Recherche des dossiers** : critères supplémentaires `declarationNumber`, `blNumber`, `containerNumber`
   (fragments) ; `assignedUserId` couvre toute affectation active (principal ou appui).
 
-## Tests
+## Tests et qualité
 
 ```bash
-./mvnw verify
+./mvnw verify                      # tous les tests + rapport de couverture
+./mvnw test -Dtest=ClientServiceTest   # une classe
 ```
 
-Docker doit être démarré : les tests d'intégration (`*IntegrationTest`) lancent un PostgreSQL 16 réel
-via Testcontainers, exécutent les migrations Flyway et valident le mapping JPA.
+Docker doit être démarré : les tests d'intégration lancent un PostgreSQL 16 réel via Testcontainers.
+Rapport de couverture JaCoCo : `target/site/jacoco/index.html` (≈ 95 % des lignes, 78 % des branches).
+
+| Catégorie | Exemples | Ce qui est vérifié |
+|---|---|---|
+| Unitaires (JUnit 5, Mockito, AssertJ) | `TransitDossierServiceTest`, `DossierStatusPolicyTest`, `CustomsDeclarationServiceTest`, `ContainerServiceTest`, `DossierAssignmentServiceTest`, `JwtTokenProviderTest` | règles métier, transitions (matrice complète), erreurs, validations |
+| Intégration (`*IntegrationTest`, Testcontainers) | `TransitDossierIntegrationTest`, `TransitDocumentsIntegrationTest`, `AuthIntegrationTest`, `ClientIntegrationTest` | migrations Flyway réelles, mapping JPA, contraintes SQL, transactions, pagination, recherche, concurrence (numérotation, jetons, conteneurs), absence de N+1 |
+| Sécurité | `SecurityMatrixIntegrationTest`, `SensitiveDataMaskingTest` | tout endpoint `/api/**` exige une authentification (balayage automatique) ; matrice rôles × opérations sensibles (403) ; aucun secret dans les `toString()` |
+| Architecture (ArchUnit) | `ArchitectureTest` | pas de cycle entre modules, pas d'entité ni de dépôt dans les contrôleurs, transactions dans les services, **une permission sur chaque endpoint métier** |
+| Documentation | `OpenApiDocumentationIntegrationTest` | chaque opération documentée (résumé, tag, sécurité, erreurs) ; aucun endpoint oublié |
+| Migrations | `LeadAssignmentBackfillMigrationTest` | reprise de données de V4 sur une base existante |
+
+Un nouvel endpoint sans `@PreAuthorize`, accessible sans authentification ou non documenté fait échouer le build.
 
 ## Documentation de l'API
 
 En profil `dev` : <http://localhost:8080/swagger-ui.html> (spécification JSON : `/v3/api-docs`).
+Bouton « Authorize » : coller le jeton obtenu par `POST /api/v1/auth/login`.
+
+Chaque opération documente sa permission requise, ses règles métier et ses réponses d'erreur
+(schéma `Problem`, RFC 9457, avec `errorCode`).
 
 ## Supervision
 
@@ -367,7 +396,7 @@ com.escale
 ├── permission/      catalogue des permissions
 ├── client/          clients et contacts
 ├── transit/         dossiers, cycle de vie, historique, numérotation
-└── <module>/        (lots suivants) document, customs, stock, ...
+└── <module>/        (à venir) document, finance, stock, warehouse, notification, ...
     ├── controller/  REST, sans logique métier
     ├── service/     règles métier, frontières transactionnelles
     ├── repository/  Spring Data JPA
@@ -382,4 +411,19 @@ Règles de développement :
 - `open-in-view` est désactivé : tout chargement de données a lieu dans la couche service.
 - Les modules ne dépendent que de `common` et des API publiques des autres modules, sans cycle.
 - Les données métier historisées ne sont jamais supprimées physiquement : on archive ou on désactive.
-- L'instant courant s'obtient via le bean `Clock` (testabilité).
+- L'instant courant s'obtient via le bean `Clock` (testabilité), à la microseconde (précision PostgreSQL).
+- Toute écriture concurrente sensible est protégée en base (contraintes, index uniques partiels, verrous)
+  et pas seulement par le code Java.
+- Toute nouvelle permission est ajoutée par une migration Flyway et attribuée au rôle `ADMIN`
+  (un test vérifie que chaque constante de `Permissions` existe en base).
+
+## Limites connues et décisions ouvertes
+
+- Avec `@PreAuthorize`, Spring valide le corps de la requête **avant** de vérifier la permission : un
+  utilisateur non habilité envoyant un corps invalide reçoit `400` au lieu de `403`. Aucune donnée n'est
+  lue ni modifiée ; seule la structure des DTO, déjà publique via OpenAPI, est révélée.
+- La limitation des tentatives de connexion est par compte (verrouillage temporaire) ; une limitation
+  par adresse IP est à placer au niveau du reverse proxy.
+- Les statuts douaniers d'une déclaration n'ont pas de cycle de vie imposé (liste de valeurs uniquement).
+- Les hypothèses métier à valider (rôles, permissions, formats NINEA / NIF, unicité des numéros de
+  déclaration et de BL, libération des conteneurs) sont rappelées dans les sections correspondantes.

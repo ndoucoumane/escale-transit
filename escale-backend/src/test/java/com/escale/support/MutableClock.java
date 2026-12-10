@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Horloge pilotable par les tests (expiration de jetons, délais de grâce, verrouillages). */
@@ -24,9 +25,10 @@ public class MutableClock extends Clock {
         now.updateAndGet(current -> current.plus(duration));
     }
 
+    /** Même précision que l'horloge de production (microseconde, comme PostgreSQL). */
     @Override
     public Instant instant() {
-        return now.get();
+        return now.get().truncatedTo(ChronoUnit.MICROS);
     }
 
     @Override

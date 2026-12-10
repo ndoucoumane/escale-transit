@@ -245,6 +245,22 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.errors[0].field").value("assignedUserId"));
     }
 
+    @Test
+    void timestampsReturnedOnWriteMatchThoseReadBack() throws Exception {
+        clock.setInstant(Instant.parse("2026-12-10T09:00:00.123456789Z"));
+        String manager = auth.login(mockMvc, "manager@escale.test").bearer();
+        String agentToken = auth.login(mockMvc, "agent@escale.test").bearer();
+        String body = create(agentToken, dossier("Précision")).andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(body, "$.data.id");
+        String createdAt = JsonPath.read(body, "$.data.createdAt");
+
+        changeStatus(manager, id, "CANCELLED", "Test", 0);
+        String closedBody = mockMvc.perform(as(get("/api/v1/transit/dossiers/{id}", id), accountant))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(createdAt).isEqualTo("2026-12-10T09:00:00.123456Z");
+        assertThat((String) JsonPath.read(closedBody, "$.data.createdAt")).isEqualTo(createdAt);
+    }
+
     // ---------------------------------------------------------------- autorisations et consultation
 
     @Test
