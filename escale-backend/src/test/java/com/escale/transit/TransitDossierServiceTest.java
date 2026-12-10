@@ -29,15 +29,19 @@ import com.escale.transit.dto.request.ChangeDossierStatusRequest;
 import com.escale.transit.dto.request.CreateTransitDossierRequest;
 import com.escale.transit.dto.request.UpdateTransitDossierRequest;
 import com.escale.transit.dto.response.TransitDossierResponse;
+import com.escale.transit.entity.DossierAssignment;
 import com.escale.transit.entity.DossierStatusHistory;
 import com.escale.transit.entity.TransitDossier;
 import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.transit.enums.DossierType;
 import com.escale.transit.enums.TransportMode;
+import com.escale.transit.repository.DossierAssignmentRepository;
 import com.escale.transit.repository.DossierStatusHistoryRepository;
 import com.escale.transit.repository.TransitDossierRepository;
+import com.escale.transit.service.DossierAssignmentService;
 import com.escale.transit.service.DossierNumberGenerator;
+import com.escale.transit.service.TransitDossierFinder;
 import com.escale.transit.service.TransitDossierService;
 import com.escale.user.entity.User;
 import com.escale.user.repository.UserRepository;
@@ -56,8 +60,13 @@ class TransitDossierServiceTest {
     private final UserRepository userRepository = mock(UserRepository.class);
     private final DossierNumberGenerator numberGenerator = mock(DossierNumberGenerator.class);
     private final MutableClock clock = new MutableClock(TestEntities.NOW);
+    private final TransitDossierFinder finder = new TransitDossierFinder(dossierRepository);
+    private final DossierAssignmentRepository assignmentRepository = mock(DossierAssignmentRepository.class);
+    private final DossierAssignmentService assignmentService =
+            new DossierAssignmentService(assignmentRepository, finder, userRepository, clock);
     private final TransitDossierService service = new TransitDossierService(dossierRepository, historyRepository,
-            clientRepository, userRepository, numberGenerator, clock, ZoneId.of("Africa/Dakar"));
+            clientRepository, userRepository, assignmentService, finder, numberGenerator, clock,
+            ZoneId.of("Africa/Dakar"));
 
     private final Client client = Client.create("CLI-00001", new Client.ClientDetails("Dakar Import", ClientType.COMPANY,
             null, null, null, null, null, null, "SN", null));
@@ -69,7 +78,7 @@ class TransitDossierServiceTest {
     void setUp() {
         agent = TestEntities.principal(agentUser, Permissions.TRANSIT_DOSSIER_UPDATE);
         manager = TestEntities.principal(TestEntities.user("manager@escale.test"),
-                Permissions.TRANSIT_DOSSIER_UPDATE, Permissions.TRANSIT_DOSSIER_CLOSE);
+                Permissions.TRANSIT_DOSSIER_UPDATE, Permissions.TRANSIT_DOSSIER_CLOSE, Permissions.TRANSIT_DOSSIER_ASSIGN);
         when(clientRepository.findById(client.getId())).thenReturn(Optional.of(client));
         when(dossierRepository.save(any(TransitDossier.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(numberGenerator.next()).thenReturn("ESC-2026-00007");
@@ -119,13 +128,27 @@ class TransitDossierServiceTest {
         User accountant = TestEntities.user("compta@escale.test");
         when(userRepository.findById(accountant.getId())).thenReturn(Optional.of(accountant));
         when(userRepository.findPermissionCodes(accountant.getId())).thenReturn(Set.of(Permissions.TRANSIT_DOSSIER_READ));
-        assertThatThrownBy(() -> service.create(agent, create(null, null, accountant.getId())))
+        assertThatThrownBy(() -> service.create(manager, create(null, null, accountant.getId())))
                 .isInstanceOf(ValidationException.class)
                 .hasMessageContaining("pas habilité");
 
         accountant.disable();
-        assertThatThrownBy(() -> service.create(agent, create(null, null, accountant.getId())))
+        assertThatThrownBy(() -> service.create(manager, create(null, null, accountant.getId())))
                 .hasMessageContaining("désactivé");
+    }
+
+    @Test
+    void designatingAnotherLeadRequiresAssignPermissionButSelfAssignmentDoesNot() {
+        User colleague = TestEntities.user("collegue@escale.test");
+        assertThatThrownBy(() -> service.create(agent, create(null, null, colleague.getId())))
+                .extracting("errorCode").isEqualTo(CommonErrorCode.INSUFFICIENT_PRIVILEGES);
+
+        when(userRepository.findById(agentUser.getId())).thenReturn(Optional.of(agentUser));
+        when(userRepository.findPermissionCodes(agentUser.getId())).thenReturn(Set.of(Permissions.TRANSIT_DOSSIER_UPDATE));
+        when(userRepository.getReferenceById(any())).thenReturn(agentUser);
+        TransitDossierResponse dossier = service.create(agent, create(null, null, agentUser.getId()));
+        assertThat(dossier.assignedUser().email()).isEqualTo("agent@escale.test");
+        verify(assignmentRepository).save(any(DossierAssignment.class));
     }
 
     // ---------------------------------------------------------------- modification
@@ -133,12 +156,12 @@ class TransitDossierServiceTest {
     @Test
     void updateRequiresCurrentVersionAndEditableDossier() {
         TransitDossier dossier = existing(DossierStatus.OPEN);
-        assertThatThrownBy(() -> service.update(dossier.getId(), update(0L)))
+        assertThatThrownBy(() -> service.update(agent, dossier.getId(), update(0L)))
                 .isInstanceOf(ConcurrentModificationException.class);
 
         TransitDossier closed = existing(DossierStatus.CLOSED);
         ReflectionTestUtils.setField(closed, "closedAt", TestEntities.NOW);
-        assertThatThrownBy(() -> service.update(closed.getId(), update(5L)))
+        assertThatThrownBy(() -> service.update(agent, closed.getId(), update(5L)))
                 .extracting("errorCode").isEqualTo(TransitErrorCode.DOSSIER_NOT_EDITABLE);
     }
 
@@ -149,7 +172,7 @@ class TransitDossierServiceTest {
                 TransportMode.MARITIME, null, "Objet", null, null, null, null, null, null, null, null, null,
                 TODAY.plusDays(1), DossierPriority.HIGH, null, null, 5L);
 
-        assertThatThrownBy(() -> service.update(dossier.getId(), request))
+        assertThatThrownBy(() -> service.update(agent, dossier.getId(), request))
                 .isInstanceOf(ValidationException.class)
                 .hasMessageContaining("incohérentes");
     }
@@ -236,7 +259,7 @@ class TransitDossierServiceTest {
     private TransitDossier existing(DossierStatus status) {
         TransitDossier dossier = TransitDossier.create("ESC-2026-00001", client, new TransitDossier.DossierDetails(
                 DossierType.IMPORT, TransportMode.MARITIME, null, "Objet", null, null, null, null, null, null,
-                null, null, null, null, null), DossierPriority.NORMAL, null);
+                null, null, null, null, null), DossierPriority.NORMAL);
         ReflectionTestUtils.setField(dossier, "status", status);
         ReflectionTestUtils.setField(dossier, "version", 5L);
         when(dossierRepository.findWithRelationsById(dossier.getId())).thenReturn(Optional.of(dossier));

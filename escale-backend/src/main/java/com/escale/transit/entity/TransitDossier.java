@@ -100,7 +100,7 @@ public class TransitDossier extends AuditableEntity {
     @Column(name = "priority_rank", insertable = false, updatable = false)
     private Short priorityRank;
 
-    /** Agent responsable principal du dossier. */
+    /** Agent responsable principal : reflet de l'affectation LEAD active (voir DossierAssignmentService). */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_user_id")
     private User assignedUser;
@@ -115,23 +115,29 @@ public class TransitDossier extends AuditableEntity {
     private String notes;
 
     public static TransitDossier create(String dossierNumber, Client client, DossierDetails details,
-                                        DossierPriority priority, User assignedUser) {
+                                        DossierPriority priority) {
         TransitDossier dossier = new TransitDossier();
         dossier.dossierNumber = dossierNumber;
         dossier.status = DossierStatus.DRAFT;
         dossier.client = client;
         dossier.priority = priority;
-        dossier.assignedUser = assignedUser;
         dossier.apply(details);
         return dossier;
     }
 
-    public void update(Client client, DossierDetails details, DossierPriority priority, User assignedUser) {
+    public void update(Client client, DossierDetails details, DossierPriority priority) {
         assertEditable();
         this.client = client;
         this.priority = priority;
-        this.assignedUser = assignedUser;
         apply(details);
+    }
+
+    /**
+     * Reflet de l'affectation LEAD active, maintenu exclusivement par le service d'affectation
+     * (recherche et listes rapides sans jointure sur l'historique des affectations).
+     */
+    public void setLeadAgent(User lead) {
+        this.assignedUser = lead;
     }
 
     /** À n'appeler qu'après validation de la transition par le service. */

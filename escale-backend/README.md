@@ -3,8 +3,8 @@
 API REST d'ESCALE, logiciel de gestion des dossiers de transit, des documents douaniers et des stocks
 d'une compagnie de transit et de logistique.
 
-> **État d'avancement** : LOT 1 (fondations), LOT 2 (sécurité), LOT 3 (clients) et LOT 4 (dossiers de
-> transit, statuts, historique, recherche) livrés. Déclarations, BL, conteneurs et affectations : LOT 5.
+> **État d'avancement** : LOT 1 (fondations), LOT 2 (sécurité), LOT 3 (clients), LOT 4 (dossiers de
+> transit) et LOT 5 (déclarations douanières, BL, conteneurs, affectations, synthèse) livrés.
 
 ## Stack
 
@@ -48,6 +48,7 @@ cp .env.example .env   # puis remplacer les valeurs « change-me »
 | `LOGIN_MAX_FAILED_ATTEMPTS` / `LOGIN_LOCK_DURATION` | Verrouillage temporaire après échecs | `5` / `15m` |
 | `ESCALE_BOOTSTRAP_ADMIN_EMAIL` / `ESCALE_BOOTSTRAP_ADMIN_PASSWORD` | Premier administrateur (base vide uniquement) | — |
 | `BUSINESS_TIME_ZONE` | Fuseau métier (année de numérotation, recherches par date) | `Africa/Dakar` |
+| `escale.transit.container.verify-check-digit` | Vérification du chiffre de contrôle ISO 6346 | `true` |
 | `FORWARD_HEADERS_STRATEGY` | `framework` uniquement derrière un reverse proxy de confiance | `none` |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_HOST_PORT` | Conteneur PostgreSQL (compose) | port hôte 5434 |
 
@@ -141,6 +142,13 @@ dès qu'un utilisateur existe.
 | PUT | `/api/v1/transit/dossiers/{id}` | `TRANSIT_DOSSIER_UPDATE` |
 | PATCH | `/api/v1/transit/dossiers/{id}/status` | `TRANSIT_DOSSIER_UPDATE` (+ `TRANSIT_DOSSIER_CLOSE` pour clôturer, annuler, rouvrir) |
 | PATCH | `/api/v1/transit/dossiers/{id}/archive` | `TRANSIT_DOSSIER_ARCHIVE` |
+| GET | `/api/v1/transit/dossiers/{id}/summary` | `TRANSIT_DOSSIER_READ` |
+| GET | `/api/v1/transit/dossiers/{id}/declarations`, `/bills-of-lading`, `/containers`, `/assignments` | `TRANSIT_DOSSIER_READ` |
+| GET | `/api/v1/transit/declarations?number=`, `/declarations/{id}` | `TRANSIT_DOSSIER_READ` |
+| GET | `/api/v1/transit/bills-of-lading?number=`, `/bills-of-lading/{id}` | `TRANSIT_DOSSIER_READ` |
+| GET | `/api/v1/transit/containers/search?number=`, `/containers/{id}` | `TRANSIT_DOSSIER_READ` |
+| POST / PUT / DELETE | déclarations, BL, conteneurs d'un dossier | `TRANSIT_DOSSIER_UPDATE` |
+| POST / DELETE | `/api/v1/transit/dossiers/{id}/assignments…` | `TRANSIT_DOSSIER_ASSIGN` |
 
 Tout autre endpoint exige une authentification ; être authentifié ne suffit jamais pour une opération
 métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
@@ -150,7 +158,7 @@ métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
 | Rôle | Permissions actuelles |
 |---|---|
 | `ADMIN` | toutes (verrouillé : ses permissions ne sont pas modifiables) |
-| `TRANSIT_MANAGER` | `USER_READ`, `ROLE_READ`, toutes les permissions `CLIENT_*` et `TRANSIT_DOSSIER_*` |
+| `TRANSIT_MANAGER` | `USER_READ`, `ROLE_READ`, toutes les permissions `CLIENT_*` et `TRANSIT_DOSSIER_*` (dont `ASSIGN`) |
 | `TRANSIT_AGENT` | `CLIENT_READ`, `CLIENT_CREATE`, `CLIENT_UPDATE`, `TRANSIT_DOSSIER_READ`, `TRANSIT_DOSSIER_CREATE`, `TRANSIT_DOSSIER_UPDATE` |
 | `WAREHOUSE_KEEPER`, `ACCOUNTANT` | `CLIENT_READ`, `TRANSIT_DOSSIER_READ` |
 
@@ -232,6 +240,32 @@ et la base : l'API permet de composer des rôles, pas d'inventer des permissions
   `deliveryFrom/To` (livraison effective, sinon prévue), `archived`. Dates `AAAA-MM-JJ`, bornes incluses.
   Tri : `dossierNumber`, `createdAt`, `updatedAt`, `departureDate`, `arrivalDate`, `estimatedDeliveryDate`,
   `priorityRank` (priorité métier LOW < NORMAL < HIGH < URGENT).
+
+## Déclarations, BL, conteneurs, affectations
+
+Aucun ajout, modification ou suppression n'est possible sur un dossier clôturé, annulé ou archivé
+(`409 DOSSIER_NOT_EDITABLE`). Les modifications exigent la `version` lue.
+
+- **Déclarations en douane** : numéro normalisé (majuscules, sans espace), unique **par bureau de douane**.
+  Statut douanier `DRAFT → LODGED → UNDER_INSPECTION → RELEASED`, ou `REJECTED` / `CANCELLED`.
+  Seule une déclaration `DRAFT` peut être supprimée ; une déclaration déposée s'annule
+  (`409 DECLARATION_NOT_DELETABLE`).
+- **BL** : numéro unique **au sein d'un dossier** (un BL master de groupage peut concerner plusieurs dossiers).
+- **Conteneurs** : référentiel unique par numéro ISO 6346 (format et chiffre de contrôle vérifiés),
+  distinct de son rattachement au dossier (scellé, marchandise, poids brut, colis). Un conteneur inconnu est
+  enregistré (type et taille requis) ; un conteneur connu est réutilisé sans jamais être modifié en silence
+  (`409 CONTAINER_MISMATCH`). Un conteneur ne peut être rattaché qu'à **un seul dossier en cours**
+  (DRAFT, OPEN, IN_PROGRESS, BLOCKED) : `409 CONTAINER_IN_USE` ; il est libéré quand le dossier est livré.
+  Le poids brut ne peut dépasser la masse maximale connue du conteneur.
+- **Affectations** : `LEAD` (responsable principal, un seul actif) et `SUPPORT`. Affecter, réaffecter ou
+  retirer exige `TRANSIT_DOSSIER_ASSIGN` ; l'agent doit être actif et habilité (`TRANSIT_DOSSIER_UPDATE`).
+  Retirer une affectation la clôture (`unassignedAt`) : l'historique est complet (`?includeHistory=true`).
+  `assignedUser` du dossier reflète toujours l'affectation `LEAD` active ; le modifier via `PUT` du dossier
+  exige aussi `TRANSIT_DOSSIER_ASSIGN` (sauf un agent se désignant lui-même à la création).
+- **Synthèse** `GET /dossiers/{id}/summary` : agents actifs, déclarations par statut, nombre de BL,
+  conteneurs (nombre, poids brut total, colis), dernier changement de statut.
+- **Recherche des dossiers** : critères supplémentaires `declarationNumber`, `blNumber`, `containerNumber`
+  (fragments) ; `assignedUserId` couvre toute affectation active (principal ou appui).
 
 ## Tests
 

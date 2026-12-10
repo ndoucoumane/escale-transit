@@ -43,7 +43,6 @@ import com.escale.transit.repository.DossierStatusHistoryRepository;
 import com.escale.transit.repository.TransitDossierRepository;
 import com.escale.transit.specification.TransitDossierSearchCriteria;
 import com.escale.transit.specification.TransitDossierSpecifications;
-import com.escale.user.entity.User;
 import com.escale.user.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,18 +67,23 @@ public class TransitDossierService {
     private final DossierStatusHistoryRepository historyRepository;
     private final ClientRepository clientRepository;
     private final UserRepository userRepository;
+    private final DossierAssignmentService assignmentService;
+    private final TransitDossierFinder dossiers;
     private final DossierNumberGenerator numberGenerator;
     private final Clock clock;
     private final ZoneId businessZone;
 
     public TransitDossierService(TransitDossierRepository dossierRepository,
                                  DossierStatusHistoryRepository historyRepository, ClientRepository clientRepository,
-                                 UserRepository userRepository, DossierNumberGenerator numberGenerator, Clock clock,
+                                 UserRepository userRepository, DossierAssignmentService assignmentService,
+                                 TransitDossierFinder dossiers, DossierNumberGenerator numberGenerator, Clock clock,
                                  ZoneId businessZone) {
         this.dossierRepository = dossierRepository;
         this.historyRepository = historyRepository;
         this.clientRepository = clientRepository;
         this.userRepository = userRepository;
+        this.assignmentService = assignmentService;
+        this.dossiers = dossiers;
         this.numberGenerator = numberGenerator;
         this.clock = clock;
         this.businessZone = businessZone;
@@ -137,19 +141,22 @@ public class TransitDossierService {
                 request.subject(), request.goodsDescription(), request.originCountry(), request.destinationCountry(),
                 request.portOfLoading(), request.portOfDischarge(), request.vesselName(), request.departureDate(),
                 request.arrivalDate(), request.estimatedDeliveryDate(), null, request.notes());
-        User assignee = resolveAssignee(request.assignedUserId());
         DossierPriority priority = request.priority() != null ? request.priority() : DossierPriority.NORMAL;
 
         TransitDossier dossier = dossierRepository.save(
-                TransitDossier.create(numberGenerator.next(), client, details, priority, assignee));
+                TransitDossier.create(numberGenerator.next(), client, details, priority));
         recordHistory(dossier, null, DossierStatus.DRAFT, null, actor);
         dossierRepository.flush();
+        if (request.assignedUserId() != null) {
+            assignmentService.changeLead(actor, dossier, request.assignedUserId(), true);
+            dossierRepository.flush(); // version exacte dans la réponse
+        }
         log.info("Dossier {} créé pour le client {}", dossier.getDossierNumber(), client.getCode());
         return TransitDossierMapper.toResponse(dossier);
     }
 
     @Transactional
-    public TransitDossierResponse update(UUID id, UpdateTransitDossierRequest request) {
+    public TransitDossierResponse update(AuthenticatedUser actor, UUID id, UpdateTransitDossierRequest request) {
         TransitDossier dossier = findDossier(id);
         dossier.assertEditable();
         OptimisticVersion.check(dossier, request.version(), "Le dossier " + dossier.getDossierNumber());
@@ -167,7 +174,8 @@ public class TransitDossierService {
                 request.portOfLoading(), request.portOfDischarge(), request.vesselName(), request.departureDate(),
                 request.arrivalDate(), request.estimatedDeliveryDate(), request.actualDeliveryDate(), request.notes());
 
-        dossier.update(client, details, request.priority(), resolveAssignee(request.assignedUserId()));
+        assignmentService.changeLead(actor, dossier, request.assignedUserId(), false);
+        dossier.update(client, details, request.priority());
         dossierRepository.flush();
         log.info("Dossier {} modifié", dossier.getDossierNumber());
         return TransitDossierMapper.toResponse(dossier);
@@ -278,23 +286,6 @@ public class TransitDossierService {
         }
     }
 
-    /** L'agent principal doit être un utilisateur actif habilité à traiter des dossiers. */
-    private User resolveAssignee(UUID userId) {
-        if (userId == null) {
-            return null;
-        }
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> ValidationException.ofField("assignedUserId", "Utilisateur inconnu : " + userId));
-        if (!user.isEnabled()) {
-            throw ValidationException.ofField("assignedUserId", "L'utilisateur %s est désactivé.".formatted(user.getEmail()));
-        }
-        if (!userRepository.findPermissionCodes(userId).contains(Permissions.TRANSIT_DOSSIER_UPDATE)) {
-            throw ValidationException.ofField("assignedUserId",
-                    "L'utilisateur %s n'est pas habilité à traiter des dossiers.".formatted(user.getEmail()));
-        }
-        return user;
-    }
-
     private void recordHistory(TransitDossier dossier, DossierStatus from, DossierStatus to, String reason,
                                AuthenticatedUser actor) {
         Instant now = clock.instant();
@@ -308,6 +299,6 @@ public class TransitDossierService {
     }
 
     private TransitDossier findDossier(UUID id) {
-        return dossierRepository.findWithRelationsById(id).orElseThrow(() -> ResourceNotFoundException.of("Dossier", id));
+        return dossiers.require(id);
     }
 }

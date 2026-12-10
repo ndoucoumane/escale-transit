@@ -64,11 +64,15 @@ public class TransitDossierController {
     @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_DOSSIER_READ + "')")
     public ApiResponse<PageResponse<TransitDossierResponse>> search(
             @Parameter(description = "Fragment du numéro de dossier") @RequestParam(required = false) String dossierNumber,
+            @Parameter(description = "Fragment d'un numéro de déclaration") @RequestParam(required = false) String declarationNumber,
+            @Parameter(description = "Fragment d'un numéro de BL") @RequestParam(required = false) String blNumber,
+            @Parameter(description = "Fragment d'un numéro de conteneur") @RequestParam(required = false) String containerNumber,
             @RequestParam(required = false) UUID clientId,
             @RequestParam(required = false) DossierType dossierType,
             @RequestParam(required = false) TransportMode transportMode,
             @Parameter(description = "Répétable : status=OPEN&status=BLOCKED") @RequestParam(required = false) Set<DossierStatus> status,
             @RequestParam(required = false) DossierPriority priority,
+            @Parameter(description = "Agent affecté (principal ou en appui), affectation active")
             @RequestParam(required = false) UUID assignedUserId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate createdFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate createdTo,
@@ -80,7 +84,8 @@ public class TransitDossierController {
             @Parameter(description = "false (défaut) : non archivés ; true : archivés uniquement")
             @RequestParam(defaultValue = "false") boolean archived,
             @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ApiResponse.success(dossierService.search(new TransitDossierSearchCriteria(dossierNumber, clientId,
+        return ApiResponse.success(dossierService.search(new TransitDossierSearchCriteria(dossierNumber,
+                declarationNumber, blNumber, containerNumber, clientId,
                 dossierType, transportMode, status, priority, assignedUserId, createdFrom, createdTo, arrivalFrom,
                 arrivalTo, deliveryFrom, deliveryTo, archived), pageable));
     }
@@ -117,9 +122,10 @@ public class TransitDossierController {
             annulé ou archivé. Requiert TRANSIT_DOSSIER_UPDATE.""")
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_DOSSIER_UPDATE + "')")
-    public ApiResponse<TransitDossierResponse> update(@PathVariable UUID id,
+    public ApiResponse<TransitDossierResponse> update(@Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser actor,
+                                                      @PathVariable UUID id,
                                                       @Valid @RequestBody UpdateTransitDossierRequest request) {
-        return ApiResponse.success("Dossier modifié avec succès", dossierService.update(id, request));
+        return ApiResponse.success("Dossier modifié avec succès", dossierService.update(actor, id, request));
     }
 
     @Operation(summary = "Changer le statut d'un dossier", description = """

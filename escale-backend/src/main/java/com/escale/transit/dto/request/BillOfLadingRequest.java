@@ -1,0 +1,23 @@
+package com.escale.transit.dto.request;
+
+import java.time.LocalDate;
+
+import com.escale.transit.enums.BillOfLadingType;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+/** Création ou remplacement d'un BL ; {@code version} est obligatoire en modification uniquement. */
+public record BillOfLadingRequest(
+        @Schema(description = "Normalisé en majuscules sans espace ; unique au sein du dossier")
+        @NotBlank @Size(max = 50) String blNumber,
+        @NotNull BillOfLadingType blType,
+        @Size(max = 100) String shippingCompany,
+        @Size(max = 100) String vesselName,
+        @Size(max = 100) String portOfLoading,
+        @Size(max = 100) String portOfDischarge,
+        LocalDate shipmentDate,
+        LocalDate arrivalDate,
+        @Schema(description = "Version lue (modification uniquement)") Long version) {
+}
