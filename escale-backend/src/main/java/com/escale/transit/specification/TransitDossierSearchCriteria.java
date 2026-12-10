@@ -12,14 +12,21 @@ import com.escale.transit.enums.TransportMode;
 /**
  * Critères de recherche des dossiers (tous facultatifs, combinés en ET ; bornes de dates incluses).
  *
- * @param dossierNumber fragment du numéro (ex. « 2026-0004 »)
- * @param statuses      un ou plusieurs statuts (OU entre eux)
+ * @param dossierNumber      fragment du numéro (ex. « 2026-0004 »)
+ * @param declarationNumber  fragment d'un numéro de déclaration en douane du dossier
+ * @param blNumber           fragment d'un numéro de BL du dossier
+ * @param containerNumber    fragment d'un numéro de conteneur rattaché au dossier
+ * @param statuses           un ou plusieurs statuts (OU entre eux)
+ * @param assignedUserId     agent ayant une affectation active sur le dossier (principal ou en appui)
  * @param createdFrom   date de création minimale, dans le fuseau métier
  * @param deliveryFrom  période de livraison : date réelle si connue, sinon date prévue
  * @param archived      false (défaut de la recherche générale) : dossiers non archivés ; null : tous
  */
 public record TransitDossierSearchCriteria(
         String dossierNumber,
+        String declarationNumber,
+        String blNumber,
+        String containerNumber,
         UUID clientId,
         DossierType dossierType,
         TransportMode transportMode,
@@ -35,7 +42,8 @@ public record TransitDossierSearchCriteria(
         Boolean archived) {
 
     public TransitDossierSearchCriteria withClient(UUID client) {
-        return new TransitDossierSearchCriteria(dossierNumber, client, dossierType, transportMode, statuses, priority,
+        return new TransitDossierSearchCriteria(dossierNumber, declarationNumber, blNumber, containerNumber, client,
+                dossierType, transportMode, statuses, priority,
                 assignedUserId, createdFrom, createdTo, arrivalFrom, arrivalTo, deliveryFrom, deliveryTo, archived);
     }
 }

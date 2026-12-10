@@ -1,0 +1,81 @@
+package com.escale.transit.entity;
+
+import java.time.LocalDate;
+
+import com.escale.common.persistence.AuditableEntity;
+import com.escale.transit.enums.BillOfLadingType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+/** Connaissement (Bill of Lading) rattaché à un dossier. */
+@Getter
+@Entity
+@Table(name = "bill_of_lading")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class BillOfLading extends AuditableEntity {
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "dossier_id", nullable = false, updatable = false)
+    private TransitDossier dossier;
+
+    @Column(name = "bl_number", nullable = false, length = 50)
+    private String blNumber;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "bl_type", nullable = false, length = 10)
+    private BillOfLadingType blType;
+
+    @Column(name = "shipping_company", length = 100)
+    private String shippingCompany;
+
+    @Column(name = "vessel_name", length = 100)
+    private String vesselName;
+
+    @Column(name = "port_of_loading", length = 100)
+    private String portOfLoading;
+
+    @Column(name = "port_of_discharge", length = 100)
+    private String portOfDischarge;
+
+    @Column(name = "shipment_date")
+    private LocalDate shipmentDate;
+
+    @Column(name = "arrival_date")
+    private LocalDate arrivalDate;
+
+    public static BillOfLading create(TransitDossier dossier, BillOfLadingDetails details) {
+        BillOfLading bl = new BillOfLading();
+        bl.dossier = dossier;
+        bl.apply(details);
+        return bl;
+    }
+
+    public void update(BillOfLadingDetails details) {
+        apply(details);
+    }
+
+    private void apply(BillOfLadingDetails details) {
+        this.blNumber = details.blNumber();
+        this.blType = details.blType();
+        this.shippingCompany = details.shippingCompany();
+        this.vesselName = details.vesselName();
+        this.portOfLoading = details.portOfLoading();
+        this.portOfDischarge = details.portOfDischarge();
+        this.shipmentDate = details.shipmentDate();
+        this.arrivalDate = details.arrivalDate();
+    }
+
+    public record BillOfLadingDetails(String blNumber, BillOfLadingType blType, String shippingCompany,
+                                      String vesselName, String portOfLoading, String portOfDischarge,
+                                      LocalDate shipmentDate, LocalDate arrivalDate) {
+    }
+}

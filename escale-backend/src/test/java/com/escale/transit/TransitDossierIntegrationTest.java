@@ -218,7 +218,12 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
         edit.put("assignedUserId", agentUser.getId());
         edit.put("version", 0);
 
+        // Désigner le responsable principal exige TRANSIT_DOSSIER_ASSIGN (LOT 5).
         mockMvc.perform(as(put("/api/v1/transit/dossiers/{id}", id), agent).contentType(MediaType.APPLICATION_JSON)
+                        .content(auth.json(edit)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("INSUFFICIENT_PRIVILEGES"));
+        mockMvc.perform(as(put("/api/v1/transit/dossiers/{id}", id), manager).contentType(MediaType.APPLICATION_JSON)
                         .content(auth.json(edit)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.subject").value("Après modification"))
@@ -226,7 +231,7 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.assignedUser.email").value("agent@escale.test"))
                 .andExpect(jsonPath("$.data.version").value(1));
 
-        mockMvc.perform(as(put("/api/v1/transit/dossiers/{id}", id), agent).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(as(put("/api/v1/transit/dossiers/{id}", id), manager).contentType(MediaType.APPLICATION_JSON)
                         .content(auth.json(edit)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("CONCURRENT_MODIFICATION"));
@@ -234,7 +239,7 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
         User accountantUser = data.user("compta2@escale.test", "ACCOUNTANT");
         edit.put("version", 1);
         edit.put("assignedUserId", accountantUser.getId());
-        mockMvc.perform(as(put("/api/v1/transit/dossiers/{id}", id), agent).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(as(put("/api/v1/transit/dossiers/{id}", id), manager).contentType(MediaType.APPLICATION_JSON)
                         .content(auth.json(edit)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("assignedUserId"));

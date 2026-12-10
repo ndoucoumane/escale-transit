@@ -12,7 +12,13 @@ public enum TransitErrorCode implements ErrorCode {
     /** Seuls les dossiers clôturés ou annulés peuvent être archivés. */
     DOSSIER_NOT_ARCHIVABLE(HttpStatus.CONFLICT),
     /** Un client désactivé ne peut pas recevoir de nouveau dossier. */
-    CLIENT_INACTIVE(HttpStatus.UNPROCESSABLE_ENTITY);
+    CLIENT_INACTIVE(HttpStatus.UNPROCESSABLE_ENTITY),
+    /** Une déclaration déposée auprès de la douane ne se supprime pas : elle s'annule. */
+    DECLARATION_NOT_DELETABLE(HttpStatus.CONFLICT),
+    /** Le conteneur est déjà rattaché à un autre dossier en cours. */
+    CONTAINER_IN_USE(HttpStatus.CONFLICT),
+    /** Les caractéristiques fournies contredisent celles du conteneur déjà enregistré. */
+    CONTAINER_MISMATCH(HttpStatus.CONFLICT);
 
     private final HttpStatus status;
 
