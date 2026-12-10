@@ -31,6 +31,7 @@ import com.escale.transit.entity.DossierContainer;
 import com.escale.transit.entity.TransitDossier;
 import com.escale.transit.enums.BillOfLadingType;
 import com.escale.transit.enums.ContainerType;
+import com.escale.transit.enums.CustomsCircuit;
 import com.escale.transit.enums.CustomsStatus;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.transit.repository.BillOfLadingRepository;
@@ -72,7 +73,7 @@ class CustomsDeclarationServiceTest {
     @Test
     void createNormalizesAndDefaultsToDraft() {
         CustomsDeclarationResponse declaration = service.create(dossier.getId(), new CustomsDeclarationRequest(
-                " 10s 2026 / 12345 ", null, " Dakar   Port ", "c100", null, null, null));
+                " 10s 2026 / 12345 ", null, " Dakar   Port ", "c100", null, null, null, null));
 
         assertThat(declaration.declarationNumber()).isEqualTo("10S2026/12345");
         assertThat(declaration.customsOffice()).isEqualTo("DAKAR PORT");
@@ -86,31 +87,43 @@ class CustomsDeclarationServiceTest {
         when(repository.existsByCustomsOfficeAndDeclarationNumber("DAKAR PORT", "D-1")).thenReturn(true);
 
         assertThatThrownBy(() -> service.create(dossier.getId(),
-                new CustomsDeclarationRequest("d-1", null, "dakar port", null, null, null, null)))
+                new CustomsDeclarationRequest("d-1", null, "dakar port", null, null, null, null, null)))
                 .isInstanceOf(DuplicateResourceException.class);
     }
 
     @Test
     void futureDateInvalidCharactersAndClosedDossierAreRejected() {
         assertThatThrownBy(() -> service.create(dossier.getId(), new CustomsDeclarationRequest(
-                "D-1", LocalDate.of(2026, 12, 31), "Dakar", null, null, null, null)))
+                "D-1", LocalDate.of(2026, 12, 31), "Dakar", null, null, null, null, null)))
                 .isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> service.create(dossier.getId(), new CustomsDeclarationRequest(
-                "D#1", null, "Dakar", null, null, null, null)))
+                "D#1", null, "Dakar", null, null, null, null, null)))
                 .isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> service.create(closed.getId(), new CustomsDeclarationRequest(
-                "D-1", null, "Dakar", null, null, null, null)))
+                "D-1", null, "Dakar", null, null, null, null, null)))
                 .extracting("errorCode").isEqualTo(TransitErrorCode.DOSSIER_NOT_EDITABLE);
     }
 
     @Test
     void lodgedDeclarationCannotBeDeleted() {
         CustomsDeclaration lodged = CustomsDeclaration.create(dossier, new CustomsDeclaration.DeclarationDetails(
-                "D-1", null, "DAKAR", null, CustomsStatus.LODGED, null, null));
+                "D-1", null, "DAKAR", null, CustomsStatus.LODGED, null, null, null));
         when(repository.findWithDossierById(lodged.getId())).thenReturn(Optional.of(lodged));
 
         assertThatThrownBy(() -> service.delete(lodged.getId()))
                 .extracting("errorCode").isEqualTo(TransitErrorCode.DECLARATION_NOT_DELETABLE);
         verify(repository, never()).delete(any());
+    }
+
+    @Test
+    void circuitIsOnlyAssignedToLodgedDeclarations() {
+        assertThatThrownBy(() -> service.create(dossier.getId(), new CustomsDeclarationRequest(
+                "D-2", null, "Dakar", null, null, CustomsCircuit.GREEN, null, null)))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("après le dépôt");
+
+        CustomsDeclarationResponse lodged = service.create(dossier.getId(), new CustomsDeclarationRequest(
+                "D-3", null, "Dakar", null, CustomsStatus.LODGED, CustomsCircuit.RED, null, null));
+        assertThat(lodged.customsCircuit()).isEqualTo(CustomsCircuit.RED);
     }
 }

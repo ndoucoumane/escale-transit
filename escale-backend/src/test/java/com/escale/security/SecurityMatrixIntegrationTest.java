@@ -133,6 +133,8 @@ class SecurityMatrixIntegrationTest extends AbstractIntegrationTest {
                 {"blNumber":"MEDU1","blType":"MASTER","version":0}""";
         String container = """
                 {"containerNumber":"CSQU3054383","containerType":"DRY","sizeFeet":20}""";
+        String fee = """
+                {"feeType":"PORT_TAX","amount":1000,"version":0}""";
         String assignment = """
                 {"userId":"%s","role":"LEAD"}""".formatted(ID);
         String base = "/api/v1/";
@@ -171,7 +173,16 @@ class SecurityMatrixIntegrationTest extends AbstractIntegrationTest {
                 Arguments.of(HttpMethod.POST, base + "transit/dossiers/" + ID + "/bills-of-lading", bl, readOnly),
                 Arguments.of(HttpMethod.DELETE, base + "transit/bills-of-lading/" + ID, null, readOnly),
                 Arguments.of(HttpMethod.POST, base + "transit/dossiers/" + ID + "/containers", container, readOnly),
-                Arguments.of(HttpMethod.DELETE, base + "transit/dossiers/" + ID + "/containers/" + ID, null, readOnly));
+                Arguments.of(HttpMethod.DELETE, base + "transit/dossiers/" + ID + "/containers/" + ID, null, readOnly),
+                // Frais : le comptable les gère, le magasinier les consulte seulement.
+                Arguments.of(HttpMethod.POST, base + "transit/dossiers/" + ID + "/fees", fee, List.of("WAREHOUSE_KEEPER")),
+                Arguments.of(HttpMethod.PUT, base + "transit/fees/" + ID, fee, List.of("WAREHOUSE_KEEPER")),
+                Arguments.of(HttpMethod.DELETE, base + "transit/fees/" + ID, null, List.of("WAREHOUSE_KEEPER")),
+                // Pièces jointes : mêmes droits que l'élément auquel elles appartiennent.
+                Arguments.of(HttpMethod.DELETE, base + "transit/declarations/" + ID + "/attachments/" + ID, null, readOnly),
+                Arguments.of(HttpMethod.DELETE, base + "transit/bills-of-lading/" + ID + "/attachments/" + ID, null, readOnly),
+                Arguments.of(HttpMethod.DELETE, base + "transit/fees/" + ID + "/attachments/" + ID, null,
+                        List.of("WAREHOUSE_KEEPER")));
     }
 
     private static MockHttpServletRequestBuilder withBody(MockHttpServletRequestBuilder request, String body) {

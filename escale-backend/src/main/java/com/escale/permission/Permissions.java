@@ -28,6 +28,7 @@ public final class Permissions {
     public static final String TRANSIT_DOSSIER_CLOSE = "TRANSIT_DOSSIER_CLOSE";
     public static final String TRANSIT_DOSSIER_ARCHIVE = "TRANSIT_DOSSIER_ARCHIVE";
     public static final String TRANSIT_DOSSIER_ASSIGN = "TRANSIT_DOSSIER_ASSIGN";
+    public static final String TRANSIT_FEE_MANAGE = "TRANSIT_FEE_MANAGE";
 
     private Permissions() {
     }

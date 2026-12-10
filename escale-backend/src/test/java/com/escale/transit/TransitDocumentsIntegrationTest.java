@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +33,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -79,9 +84,11 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
 
         Map<String, Object> lodged = declaration("10S-2026-00123", "Dakar Port");
         lodged.put("customsStatus", "LODGED");
+        lodged.put("customsCircuit", "YELLOW");
         lodged.put("version", 0);
         write(put("/api/v1/transit/declarations/{id}", id), agent, lodged)
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.customsCircuit").value("YELLOW"))
                 .andExpect(jsonPath("$.data.deletable").value(false));
         mockMvc.perform(as(delete("/api/v1/transit/declarations/{id}", id), agent))
                 .andExpect(status().isConflict())
@@ -274,6 +281,11 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
         released.put("customsStatus", "RELEASED");
         write(post("/api/v1/transit/dossiers/{id}/declarations", dossierId), agent, released);
         write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, bl("MEDU9876543"));
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, fee("PORT_TAX", 100000));
+        Map<String, Object> paidFee = fee("HANDLING", 50000.50);
+        paidFee.put("paymentStatus", "PAID");
+        paidFee.put("paidDate", "2026-12-02");
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, paidFee);
         Map<String, Object> c1 = container("CSQU3054383", "DRY", 20);
         c1.put("grossWeightKg", 12000.50);
         Map<String, Object> c2 = container("MSKU9070323", "DRY", 40);
@@ -290,6 +302,11 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.containers.count").value(2))
                 .andExpect(jsonPath("$.data.containers.totalGrossWeightKg").value(32000.5))
                 .andExpect(jsonPath("$.data.containers.totalPackages").value(800))
+                .andExpect(jsonPath("$.data.fees[0].currency").value("XOF"))
+                .andExpect(jsonPath("$.data.fees[0].count").value(2))
+                .andExpect(jsonPath("$.data.fees[0].total").value(150000.5))
+                .andExpect(jsonPath("$.data.fees[0].paid").value(50000.5))
+                .andExpect(jsonPath("$.data.fees[0].toPay").value(100000))
                 .andExpect(jsonPath("$.data.activeAssignees[0].role").value("LEAD"))
                 .andExpect(jsonPath("$.data.lastStatusChange.status").value("DRAFT"));
 
@@ -299,6 +316,93 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
                     .andExpect(jsonPath("$.data.totalElements").value(1))
                     .andExpect(jsonPath("$.data.content[0].id").value(dossierId));
         }
+    }
+
+    // ---------------------------------------------------------------- frais
+
+    @Test
+    void feesAreRecordedPaidAndOnlyDeletedWhileUnpaid() throws Exception {
+        String dossierId = newDossier("Frais");
+
+        Map<String, Object> other = fee("OTHER", 30000);
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, other)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("feeTypeOther"));
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, fee("BAD_INVOICE", -1))
+                .andExpect(status().isBadRequest());
+
+        // Le comptable saisit et règle les frais (TRANSIT_FEE_MANAGE) sans pouvoir modifier le reste du dossier.
+        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant, fee("BAD_INVOICE", 450000))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.currency").value("XOF"))
+                .andExpect(jsonPath("$.data.paymentStatus").value("TO_PAY"))
+                .andExpect(jsonPath("$.data.deletable").value(true)));
+
+        Map<String, Object> paid = fee("BAD_INVOICE", 450000);
+        paid.put("paymentStatus", "PAID");
+        paid.put("version", 0);
+        write(put("/api/v1/transit/fees/{id}", id), accountant, paid)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("paidDate"));
+        paid.put("paidDate", "2026-12-02");
+        write(put("/api/v1/transit/fees/{id}", id), accountant, paid)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.data.deletable").value(false));
+        mockMvc.perform(as(delete("/api/v1/transit/fees/{id}", id), agent))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("FEE_NOT_DELETABLE"));
+
+        mockMvc.perform(as(get("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].amount").value(450000));
+    }
+
+    // ---------------------------------------------------------------- pièces jointes
+
+    @Test
+    void attachmentsAreUploadedDownloadedAndRemovedWithTheirElement() throws Exception {
+        String dossierId = newDossier("Pièces jointes");
+        String blId = idOf(write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, bl("MEDU555")));
+        String feeId = idOf(write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, fee("PORT_TAX", 1000)));
+        byte[] pdf = "%PDF-1.7 facture".getBytes(StandardCharsets.US_ASCII);
+
+        String attachmentId = idOf(mockMvc.perform(as(multipart("/api/v1/transit/bills-of-lading/{id}/attachments", blId)
+                        .file(new MockMultipartFile("file", "BL MEDU555.pdf", "application/pdf", pdf)), agent))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.fileName").value("BL MEDU555.pdf"))
+                .andExpect(jsonPath("$.data.contentType").value("application/pdf"))
+                .andExpect(jsonPath("$.data.sizeBytes").value(pdf.length)));
+        mockMvc.perform(as(multipart("/api/v1/transit/bills-of-lading/{id}/attachments", blId)
+                        .file(new MockMultipartFile("file", "notes.pdf", "application/pdf", "texte".getBytes())), agent))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("file"));
+
+        mockMvc.perform(as(get("/api/v1/transit/bills-of-lading/{id}/attachments", blId), accountant))
+                .andExpect(jsonPath("$.data.length()").value(1));
+        mockMvc.perform(as(get("/api/v1/transit/attachments/{id}/content", attachmentId), accountant))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment;")))
+                .andExpect(content().bytes(pdf));
+
+        // Le comptable joint les justificatifs des frais, pas ceux des BL.
+        mockMvc.perform(as(multipart("/api/v1/transit/fees/{id}/attachments", feeId)
+                        .file(new MockMultipartFile("file", "quittance.pdf", "application/pdf", pdf)), accountant))
+                .andExpect(status().isCreated());
+        mockMvc.perform(as(multipart("/api/v1/transit/bills-of-lading/{id}/attachments", blId)
+                        .file(new MockMultipartFile("file", "bl.pdf", "application/pdf", pdf)), accountant))
+                .andExpect(status().isForbidden());
+        // Une pièce ne se supprime que par son propre élément.
+        mockMvc.perform(as(delete("/api/v1/transit/fees/{id}/attachments/{a}", feeId, attachmentId), agent))
+                .andExpect(status().isNotFound());
+
+        // Retirer le BL emporte ses pièces jointes.
+        mockMvc.perform(as(delete("/api/v1/transit/bills-of-lading/{id}", blId), agent)).andExpect(status().isNoContent());
+        mockMvc.perform(as(get("/api/v1/transit/attachments/{id}/content", attachmentId), agent))
+                .andExpect(status().isNotFound());
+        assertThat(jdbcTemplate.queryForObject("select count(*) from document_attachment_content", Long.class))
+                .isEqualTo(1L);
     }
 
     // ---------------------------------------------------------------- outils
@@ -331,6 +435,10 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
 
     private static Map<String, Object> bl(String number) {
         return new HashMap<>(Map.of("blNumber", number, "blType", "MASTER", "shippingCompany", "MSC"));
+    }
+
+    private static Map<String, Object> fee(String type, Number amount) {
+        return new HashMap<>(Map.of("feeType", type, "amount", amount, "feeDate", "2026-12-01"));
     }
 
     private static Map<String, Object> container(String number, String type, Integer size) {

@@ -1,15 +1,19 @@
 package com.escale.transit.mapper;
 
+import com.escale.transit.dto.response.AttachmentResponse;
 import com.escale.transit.dto.response.BillOfLadingResponse;
 import com.escale.transit.dto.response.ContainerResponse;
 import com.escale.transit.dto.response.CustomsDeclarationResponse;
 import com.escale.transit.dto.response.DossierAssignmentResponse;
 import com.escale.transit.dto.response.DossierContainerResponse;
+import com.escale.transit.dto.response.DossierFeeResponse;
 import com.escale.transit.entity.BillOfLading;
 import com.escale.transit.entity.Container;
 import com.escale.transit.entity.CustomsDeclaration;
 import com.escale.transit.entity.DossierAssignment;
 import com.escale.transit.entity.DossierContainer;
+import com.escale.transit.entity.DocumentAttachment;
+import com.escale.transit.entity.DossierFee;
 import com.escale.transit.entity.TransitDossier;
 import com.escale.user.mapper.UserMapper;
 
@@ -32,6 +36,7 @@ public final class TransitDocumentMapper {
                 declaration.getCustomsOffice(),
                 declaration.getCustomsRegime(),
                 declaration.getCustomsStatus(),
+                declaration.getCustomsCircuit(),
                 declaration.getCustomsReference(),
                 declaration.getNotes(),
                 declaration.isDeletable(),
@@ -57,6 +62,39 @@ public final class TransitDocumentMapper {
                 bl.getCreatedAt(),
                 bl.getUpdatedAt(),
                 bl.getVersion());
+    }
+
+    public static DossierFeeResponse toResponse(DossierFee fee, TransitDossier dossier) {
+        return new DossierFeeResponse(
+                fee.getId(),
+                dossier.getId(),
+                dossier.getDossierNumber(),
+                fee.getFeeType(),
+                fee.getFeeTypeOther(),
+                fee.getAmount(),
+                fee.getCurrency(),
+                fee.getReference(),
+                fee.getPayee(),
+                fee.getFeeDate(),
+                fee.getPaymentStatus(),
+                fee.getPaidDate(),
+                fee.getNotes(),
+                fee.isDeletable(),
+                fee.getCreatedAt(),
+                fee.getUpdatedAt(),
+                fee.getVersion());
+    }
+
+    public static AttachmentResponse toResponse(DocumentAttachment attachment) {
+        return new AttachmentResponse(
+                attachment.getId(),
+                attachment.getOwnerType(),
+                attachment.getOwnerId(),
+                attachment.getFileName(),
+                attachment.getContentType(),
+                attachment.getSizeBytes(),
+                attachment.getSha256(),
+                attachment.getCreatedAt());
     }
 
     public static ContainerResponse toResponse(Container container) {

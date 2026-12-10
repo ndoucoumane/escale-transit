@@ -24,6 +24,7 @@ public record TransitDossierSummaryResponse(
         Declarations declarations,
         long billOfLadingCount,
         Containers containers,
+        List<FeeTotal> fees,
         LastStatusChange lastStatusChange,
         Instant createdAt,
         Instant closedAt,
@@ -36,6 +37,10 @@ public record TransitDossierSummaryResponse(
     }
 
     public record Containers(long count, BigDecimal totalGrossWeightKg, long totalPackages) {
+    }
+
+    /** Frais par devise (les montants de devises différentes ne s'additionnent pas). */
+    public record FeeTotal(String currency, long count, BigDecimal total, BigDecimal paid, BigDecimal toPay) {
     }
 
     public record LastStatusChange(DossierStatus status, Instant changedAt, UserSummaryResponse changedBy) {
