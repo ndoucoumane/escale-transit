@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import com.escale.transit.enums.BillOfLadingType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 public record BillOfLadingResponse(
         UUID id,
@@ -12,6 +13,7 @@ public record BillOfLadingResponse(
         String dossierNumber,
         String blNumber,
         BillOfLadingType blType,
+        @Schema(description = "Précision du type lorsque blType = OTHER ; null sinon") String blTypeOther,
         String shippingCompany,
         String vesselName,
         String portOfLoading,
