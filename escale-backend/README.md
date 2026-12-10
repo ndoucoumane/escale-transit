@@ -3,8 +3,8 @@
 API REST d'ESCALE, logiciel de gestion des dossiers de transit, des documents douaniers et des stocks
 d'une compagnie de transit et de logistique.
 
-> **État d'avancement** : LOT 1 (fondations techniques), LOT 2 (utilisateurs, rôles, permissions,
-> authentification JWT) et LOT 3 (clients et contacts) livrés. Le module transit arrive au LOT 4.
+> **État d'avancement** : LOT 1 (fondations), LOT 2 (sécurité), LOT 3 (clients) et LOT 4 (dossiers de
+> transit, statuts, historique, recherche) livrés. Déclarations, BL, conteneurs et affectations : LOT 5.
 
 ## Stack
 
@@ -47,6 +47,7 @@ cp .env.example .env   # puis remplacer les valeurs « change-me »
 | `REFRESH_COOKIE_SECURE` | Attribut `Secure` du cookie de rafraîchissement | `true` (`false` en `dev`) |
 | `LOGIN_MAX_FAILED_ATTEMPTS` / `LOGIN_LOCK_DURATION` | Verrouillage temporaire après échecs | `5` / `15m` |
 | `ESCALE_BOOTSTRAP_ADMIN_EMAIL` / `ESCALE_BOOTSTRAP_ADMIN_PASSWORD` | Premier administrateur (base vide uniquement) | — |
+| `BUSINESS_TIME_ZONE` | Fuseau métier (année de numérotation, recherches par date) | `Africa/Dakar` |
 | `FORWARD_HEADERS_STRATEGY` | `framework` uniquement derrière un reverse proxy de confiance | `none` |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_HOST_PORT` | Conteneur PostgreSQL (compose) | port hôte 5434 |
 
@@ -134,6 +135,12 @@ dès qu'un utilisateur existe.
 | PATCH | `/api/v1/clients/{id}/activate`, `/deactivate` | `CLIENT_ACTIVATION` |
 | GET | `/api/v1/clients/{id}/contacts` | `CLIENT_READ` |
 | POST / PUT / DELETE | `/api/v1/clients/{id}/contacts…` | `CLIENT_UPDATE` |
+| GET | `/api/v1/clients/{id}/dossiers` | `CLIENT_READ` + `TRANSIT_DOSSIER_READ` |
+| GET | `/api/v1/transit/dossiers`, `/{id}`, `/reference/{numero}`, `/{id}/history` | `TRANSIT_DOSSIER_READ` |
+| POST | `/api/v1/transit/dossiers` | `TRANSIT_DOSSIER_CREATE` |
+| PUT | `/api/v1/transit/dossiers/{id}` | `TRANSIT_DOSSIER_UPDATE` |
+| PATCH | `/api/v1/transit/dossiers/{id}/status` | `TRANSIT_DOSSIER_UPDATE` (+ `TRANSIT_DOSSIER_CLOSE` pour clôturer, annuler, rouvrir) |
+| PATCH | `/api/v1/transit/dossiers/{id}/archive` | `TRANSIT_DOSSIER_ARCHIVE` |
 
 Tout autre endpoint exige une authentification ; être authentifié ne suffit jamais pour une opération
 métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
@@ -143,9 +150,9 @@ métier : chaque endpoint vérifie une permission précise (`@PreAuthorize`).
 | Rôle | Permissions actuelles |
 |---|---|
 | `ADMIN` | toutes (verrouillé : ses permissions ne sont pas modifiables) |
-| `TRANSIT_MANAGER` | `USER_READ`, `ROLE_READ`, `CLIENT_READ`, `CLIENT_CREATE`, `CLIENT_UPDATE`, `CLIENT_ACTIVATION` |
-| `TRANSIT_AGENT` | `CLIENT_READ`, `CLIENT_CREATE`, `CLIENT_UPDATE` |
-| `WAREHOUSE_KEEPER`, `ACCOUNTANT` | `CLIENT_READ` |
+| `TRANSIT_MANAGER` | `USER_READ`, `ROLE_READ`, toutes les permissions `CLIENT_*` et `TRANSIT_DOSSIER_*` |
+| `TRANSIT_AGENT` | `CLIENT_READ`, `CLIENT_CREATE`, `CLIENT_UPDATE`, `TRANSIT_DOSSIER_READ`, `TRANSIT_DOSSIER_CREATE`, `TRANSIT_DOSSIER_UPDATE` |
+| `WAREHOUSE_KEEPER`, `ACCOUNTANT` | `CLIENT_READ`, `TRANSIT_DOSSIER_READ` |
 
 Les permissions des modules métier (dossiers, clients, stocks...) seront ajoutées par les migrations
 des lots correspondants. Les permissions sont définies par le code (`com.escale.permission.Permissions`)
@@ -194,6 +201,37 @@ et la base : l'API permet de composer des rôles, pas d'inventer des permissions
   `q` cherche dans le code, la raison sociale (index trigramme), le NINEA, le NIF et l'email.
 - **Contacts** : email ou téléphone obligatoire ; au plus un contact principal par client
   (garanti par un index unique) ; désigner un nouveau principal retire ce statut au précédent.
+
+## Dossiers de transit
+
+- **Numéro** `ESC-<année>-<rang>` attribué par le serveur : compteur annuel en base incrémenté
+  atomiquement dans la transaction de création. Pas de doublon sous concurrence, pas de trou
+  (une création échouée ne consomme pas de numéro), remise à 1 au 1er janvier (fuseau `BUSINESS_TIME_ZONE`).
+- **Statut initial** `DRAFT`. Cycle de vie :
+
+  ```text
+  DRAFT ─► OPEN ─► IN_PROGRESS ─► COMPLETED ─► CLOSED
+                     ▲     │           │
+                     │     ▼           └─► IN_PROGRESS   (réouverture : motif + TRANSIT_DOSSIER_CLOSE)
+                   BLOCKED (motif)
+  DRAFT, OPEN, IN_PROGRESS, BLOCKED ─► CANCELLED         (motif + TRANSIT_DOSSIER_CLOSE)
+  ```
+
+  Toute autre transition : `409 INVALID_STATUS_TRANSITION`. La réponse d'un dossier expose
+  `allowedTransitions` pour adapter l'interface.
+- **Historique** : chaque création et changement de statut ajoute une entrée (ancien / nouveau statut,
+  motif, auteur, date), dans la même transaction. Ordre garanti par une colonne d'ordre générée en base.
+- **Modification** : `PUT` exige la `version` lue (`409 CONCURRENT_MODIFICATION`) ; impossible sur un
+  dossier clôturé, annulé ou archivé (`409 DOSSIER_NOT_EDITABLE`). Un client désactivé ne reçoit pas
+  de nouveau dossier (`422 CLIENT_INACTIVE`). L'agent principal doit être actif et habilité
+  (`TRANSIT_DOSSIER_UPDATE`). Dates contrôlées (arrivée ≥ départ, livraison effective non future...).
+- **Archivage** : uniquement pour un dossier `CLOSED` ou `CANCELLED` ; les dossiers archivés sont exclus
+  de la recherche par défaut (`archived=true` pour les consulter) mais inclus dans `/clients/{id}/dossiers`.
+- **Recherche** `GET /transit/dossiers` : `dossierNumber` (fragment), `clientId`, `dossierType`,
+  `transportMode`, `status` (répétable), `priority`, `assignedUserId`, `createdFrom/To`, `arrivalFrom/To`,
+  `deliveryFrom/To` (livraison effective, sinon prévue), `archived`. Dates `AAAA-MM-JJ`, bornes incluses.
+  Tri : `dossierNumber`, `createdAt`, `updatedAt`, `departureDate`, `arrivalDate`, `estimatedDeliveryDate`,
+  `priorityRank` (priorité métier LOW < NORMAL < HIGH < URGENT).
 
 ## Tests
 
@@ -294,7 +332,8 @@ com.escale
 ├── role/            rôles
 ├── permission/      catalogue des permissions
 ├── client/          clients et contacts
-└── <module>/        (lots suivants) transit, ...
+├── transit/         dossiers, cycle de vie, historique, numérotation
+└── <module>/        (lots suivants) document, customs, stock, ...
     ├── controller/  REST, sans logique métier
     ├── service/     règles métier, frontières transactionnelles
     ├── repository/  Spring Data JPA

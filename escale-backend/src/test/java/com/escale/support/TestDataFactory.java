@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import com.escale.client.entity.Client;
+import com.escale.client.enums.ClientType;
+import com.escale.client.repository.ClientRepository;
 import com.escale.permission.repository.PermissionRepository;
 import com.escale.role.entity.Role;
 import com.escale.role.repository.RoleRepository;
@@ -22,6 +25,7 @@ public class TestDataFactory {
     public static final String DEFAULT_PASSWORD = "Escale-Test-2026!";
 
     private final UserRepository userRepository;
+    private final ClientRepository clientRepository;
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
     private final PasswordEncoder passwordEncoder;
@@ -29,10 +33,11 @@ public class TestDataFactory {
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
 
-    public TestDataFactory(UserRepository userRepository, RoleRepository roleRepository,
+    public TestDataFactory(UserRepository userRepository, ClientRepository clientRepository, RoleRepository roleRepository,
                            PermissionRepository permissionRepository, PasswordEncoder passwordEncoder,
                            TransactionTemplate transactionTemplate, JdbcTemplate jdbcTemplate, Clock clock) {
         this.userRepository = userRepository;
+        this.clientRepository = clientRepository;
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
         this.passwordEncoder = passwordEncoder;
@@ -44,6 +49,9 @@ public class TestDataFactory {
     /** Supprime utilisateurs, sessions et rôles personnalisés ; conserve le référentiel issu des migrations. */
     public void resetDatabase() {
         jdbcTemplate.batchUpdate(
+                "DELETE FROM dossier_status_history",
+                "DELETE FROM transit_dossier",
+                "DELETE FROM dossier_number_counter",
                 "DELETE FROM client_contact",
                 "DELETE FROM client",
                 "ALTER SEQUENCE client_code_seq RESTART",
@@ -81,6 +89,16 @@ public class TestDataFactory {
             role.replacePermissions(permissionRepository.findAll(), null, clock.instant());
             return roleRepository.save(role);
         });
+    }
+
+    public Client client(String companyName) {
+        return transactionTemplate.execute(status -> clientRepository.save(Client.create(
+                "CLI-%05d".formatted(clientRepository.nextCodeNumber()),
+                new Client.ClientDetails(companyName, ClientType.COMPANY, null, null, null, null, null, "Dakar", "SN", null))));
+    }
+
+    public void deactivateClient(UUID clientId) {
+        transactionTemplate.executeWithoutResult(status -> clientRepository.findById(clientId).orElseThrow().deactivate());
     }
 
     public void disable(UUID userId) {

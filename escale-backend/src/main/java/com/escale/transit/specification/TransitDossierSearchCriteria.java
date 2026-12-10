@@ -1,0 +1,41 @@
+package com.escale.transit.specification;
+
+import java.time.LocalDate;
+import java.util.Set;
+import java.util.UUID;
+
+import com.escale.transit.enums.DossierPriority;
+import com.escale.transit.enums.DossierStatus;
+import com.escale.transit.enums.DossierType;
+import com.escale.transit.enums.TransportMode;
+
+/**
+ * Critères de recherche des dossiers (tous facultatifs, combinés en ET ; bornes de dates incluses).
+ *
+ * @param dossierNumber fragment du numéro (ex. « 2026-0004 »)
+ * @param statuses      un ou plusieurs statuts (OU entre eux)
+ * @param createdFrom   date de création minimale, dans le fuseau métier
+ * @param deliveryFrom  période de livraison : date réelle si connue, sinon date prévue
+ * @param archived      false (défaut de la recherche générale) : dossiers non archivés ; null : tous
+ */
+public record TransitDossierSearchCriteria(
+        String dossierNumber,
+        UUID clientId,
+        DossierType dossierType,
+        TransportMode transportMode,
+        Set<DossierStatus> statuses,
+        DossierPriority priority,
+        UUID assignedUserId,
+        LocalDate createdFrom,
+        LocalDate createdTo,
+        LocalDate arrivalFrom,
+        LocalDate arrivalTo,
+        LocalDate deliveryFrom,
+        LocalDate deliveryTo,
+        Boolean archived) {
+
+    public TransitDossierSearchCriteria withClient(UUID client) {
+        return new TransitDossierSearchCriteria(dossierNumber, client, dossierType, transportMode, statuses, priority,
+                assignedUserId, createdFrom, createdTo, arrivalFrom, arrivalTo, deliveryFrom, deliveryTo, archived);
+    }
+}

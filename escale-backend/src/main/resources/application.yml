@@ -105,6 +105,9 @@ springdoc:
     tags-sorter: alpha
 
 escale:
+  business:
+    # Fuseau métier (Sénégal : UTC+0, sans heure d'été). Numérotation annuelle et recherches par date.
+    time-zone: ${BUSINESS_TIME_ZONE:Africa/Dakar}
   security:
     jwt:
       secret: ${JWT_SECRET}
