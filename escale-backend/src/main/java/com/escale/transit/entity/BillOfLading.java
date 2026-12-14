@@ -4,6 +4,7 @@ import java.time.LocalDate;
 
 import com.escale.common.persistence.AuditableEntity;
 import com.escale.transit.enums.BillOfLadingType;
+import com.escale.transit.enums.FreightTerms;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -56,6 +57,14 @@ public class BillOfLading extends AuditableEntity {
     @Column(name = "arrival_date")
     private LocalDate arrivalDate;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "freight_terms", length = 20)
+    private FreightTerms freightTerms;
+
+    /** Lieu de paiement du fret lorsque {@code freightTerms} vaut PAYABLE_ELSEWHERE ; toujours nul sinon. */
+    @Column(name = "freight_payable_at", length = 100)
+    private String freightPayableAt;
+
     public static BillOfLading create(TransitDossier dossier, BillOfLadingDetails details) {
         BillOfLading bl = new BillOfLading();
         bl.dossier = dossier;
@@ -77,10 +86,13 @@ public class BillOfLading extends AuditableEntity {
         this.portOfDischarge = details.portOfDischarge();
         this.shipmentDate = details.shipmentDate();
         this.arrivalDate = details.arrivalDate();
+        this.freightTerms = details.freightTerms();
+        this.freightPayableAt = details.freightPayableAt();
     }
 
     public record BillOfLadingDetails(String blNumber, BillOfLadingType blType, String blTypeOther, String shippingCompany,
                                       String vesselName, String portOfLoading, String portOfDischarge,
-                                      LocalDate shipmentDate, LocalDate arrivalDate) {
+                                      LocalDate shipmentDate, LocalDate arrivalDate, FreightTerms freightTerms,
+                                      String freightPayableAt) {
     }
 }

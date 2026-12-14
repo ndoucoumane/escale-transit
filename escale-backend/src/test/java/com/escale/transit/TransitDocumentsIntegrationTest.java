@@ -149,6 +149,32 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.blTypeOther").doesNotExist());
     }
 
+    @Test
+    void freightPayableElsewhereRequiresItsPlace() throws Exception {
+        String dossierId = newDossier("BL et conditions de fret");
+
+        Map<String, Object> elsewhere = bl("FRT001");
+        elsewhere.put("freightTerms", "PAYABLE_ELSEWHERE");
+        write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, elsewhere)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("freightPayableAt"));
+
+        elsewhere.put("freightPayableAt", "Paris");
+        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, elsewhere)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.freightTerms").value("PAYABLE_ELSEWHERE"))
+                .andExpect(jsonPath("$.data.freightPayableAt").value("Paris")));
+
+        Map<String, Object> collect = bl("FRT001");
+        collect.put("freightTerms", "COLLECT");
+        collect.put("freightPayableAt", "Paris");
+        collect.put("version", 0);
+        write(put("/api/v1/transit/bills-of-lading/{id}", id), agent, collect)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.freightTerms").value("COLLECT"))
+                .andExpect(jsonPath("$.data.freightPayableAt").doesNotExist());
+    }
+
     // ---------------------------------------------------------------- conteneurs
 
     @Test

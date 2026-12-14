@@ -3,6 +3,7 @@ package com.escale.transit.dto.request;
 import java.time.LocalDate;
 
 import com.escale.transit.enums.BillOfLadingType;
+import com.escale.transit.enums.FreightTerms;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,5 +22,8 @@ public record BillOfLadingRequest(
         @Size(max = 100) String portOfDischarge,
         LocalDate shipmentDate,
         LocalDate arrivalDate,
+        @Schema(description = "Conditions de fret (facultatives)") FreightTerms freightTerms,
+        @Schema(description = "Lieu de paiement du fret : obligatoire si freightTerms = PAYABLE_ELSEWHERE, ignoré sinon")
+        @Size(max = 100) String freightPayableAt,
         @Schema(description = "Version lue (modification uniquement)") Long version) {
 }

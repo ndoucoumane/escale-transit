@@ -112,6 +112,6 @@ class DocumentAttachmentServiceTest {
 
     private static BillOfLading bl(TransitDossier dossier) {
         return BillOfLading.create(dossier, new BillOfLading.BillOfLadingDetails(
-                "MEDU1", BillOfLadingType.MASTER, null, null, null, null, null, null, null));
+                "MEDU1", BillOfLadingType.MASTER, null, null, null, null, null, null, null, null, null));
     }
 }

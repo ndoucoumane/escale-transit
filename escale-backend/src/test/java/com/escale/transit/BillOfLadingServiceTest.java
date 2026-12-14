@@ -21,6 +21,7 @@ import com.escale.support.MutableClock;
 import com.escale.support.TestEntities;
 import com.escale.transit.dto.request.AttachContainerRequest;
 import com.escale.transit.dto.request.BillOfLadingRequest;
+import com.escale.transit.dto.response.BillOfLadingResponse;
 import com.escale.transit.dto.request.CustomsDeclarationRequest;
 import com.escale.transit.dto.response.CustomsDeclarationResponse;
 import com.escale.transit.dto.response.DossierContainerResponse;
@@ -33,6 +34,7 @@ import com.escale.transit.enums.BillOfLadingType;
 import com.escale.transit.enums.ContainerType;
 import com.escale.transit.enums.CustomsStatus;
 import com.escale.transit.enums.DossierStatus;
+import com.escale.transit.enums.FreightTerms;
 import com.escale.transit.repository.BillOfLadingRepository;
 import com.escale.transit.repository.ContainerRepository;
 import com.escale.transit.repository.CustomsDeclarationRepository;
@@ -84,7 +86,7 @@ class BillOfLadingServiceTest {
     @Test
     void blOfClosedDossierCannotBeDeleted() {
         BillOfLading bl = BillOfLading.create(closed, new BillOfLading.BillOfLadingDetails(
-                "MEDU1", BillOfLadingType.MASTER, null, null, null, null, null, null, null));
+                "MEDU1", BillOfLadingType.MASTER, null, null, null, null, null, null, null, null, null));
         when(repository.findWithDossierById(bl.getId())).thenReturn(Optional.of(bl));
 
         assertThatThrownBy(() -> service.delete(bl.getId()))
@@ -105,12 +107,32 @@ class BillOfLadingServiceTest {
                 .isNull();
     }
 
+    @Test
+    void payableElsewhereRequiresPlaceWhichOtherTermsDiscard() {
+        assertThatThrownBy(() -> service.create(dossier.getId(), freight("MEDU128", FreightTerms.PAYABLE_ELSEWHERE, " ")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("lieu de paiement du fret");
+
+        when(repository.saveAndFlush(any(BillOfLading.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        BillOfLadingResponse elsewhere = service.create(dossier.getId(),
+                freight("MEDU129", FreightTerms.PAYABLE_ELSEWHERE, "  Paris  "));
+        assertThat(elsewhere.freightTerms()).isEqualTo(FreightTerms.PAYABLE_ELSEWHERE);
+        assertThat(elsewhere.freightPayableAt()).isEqualTo("Paris");
+        assertThat(service.create(dossier.getId(), freight("MEDU130", FreightTerms.COLLECT, "Paris")).freightPayableAt())
+                .isNull();
+    }
+
     private BillOfLadingRequest bl(String number, LocalDate shipment, LocalDate arrival) {
         return new BillOfLadingRequest(number, BillOfLadingType.MASTER, null, "MSC", null, null, null, shipment, arrival,
-                null);
+                null, null, null);
     }
 
     private BillOfLadingRequest typed(String number, BillOfLadingType type, String precision) {
-        return new BillOfLadingRequest(number, type, precision, "MSC", null, null, null, null, null, null);
+        return new BillOfLadingRequest(number, type, precision, "MSC", null, null, null, null, null, null, null, null);
+    }
+
+    private BillOfLadingRequest freight(String number, FreightTerms terms, String payableAt) {
+        return new BillOfLadingRequest(number, BillOfLadingType.MASTER, null, "MSC", null, null, null, null, null,
+                terms, payableAt, null);
     }
 }

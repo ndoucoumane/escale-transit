@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import com.escale.transit.enums.BillOfLadingType;
+import com.escale.transit.enums.FreightTerms;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public record BillOfLadingResponse(
@@ -20,6 +21,8 @@ public record BillOfLadingResponse(
         String portOfDischarge,
         LocalDate shipmentDate,
         LocalDate arrivalDate,
+        FreightTerms freightTerms,
+        @Schema(description = "Lieu de paiement lorsque freightTerms = PAYABLE_ELSEWHERE ; null sinon") String freightPayableAt,
         Instant createdAt,
         Instant updatedAt,
         Long version) {

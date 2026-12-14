@@ -17,6 +17,7 @@ import com.escale.transit.entity.BillOfLading;
 import com.escale.transit.entity.BillOfLading.BillOfLadingDetails;
 import com.escale.transit.entity.TransitDossier;
 import com.escale.transit.enums.BillOfLadingType;
+import com.escale.transit.enums.FreightTerms;
 import com.escale.transit.mapper.TransitDocumentMapper;
 import com.escale.transit.repository.BillOfLadingRepository;
 import org.slf4j.Logger;
@@ -116,7 +117,9 @@ public class BillOfLadingService {
                 TextNormalizer.collapseWhitespace(request.portOfLoading()),
                 TextNormalizer.collapseWhitespace(request.portOfDischarge()),
                 request.shipmentDate(),
-                request.arrivalDate());
+                request.arrivalDate(),
+                request.freightTerms(),
+                freightPayableAt(request));
     }
 
     /**
@@ -132,6 +135,18 @@ public class BillOfLadingService {
             throw ValidationException.ofField("blTypeOther", "Précisez le type de connaissement.");
         }
         return precision;
+    }
+
+    /** Lieu de paiement du fret : obligatoire pour PAYABLE_ELSEWHERE, effacé pour les autres conditions. */
+    private static String freightPayableAt(BillOfLadingRequest request) {
+        if (request.freightTerms() != FreightTerms.PAYABLE_ELSEWHERE) {
+            return null;
+        }
+        String place = TextNormalizer.collapseWhitespace(request.freightPayableAt());
+        if (place == null) {
+            throw ValidationException.ofField("freightPayableAt", "Précisez le lieu de paiement du fret.");
+        }
+        return place;
     }
 
     private static DuplicateResourceException duplicate(BillOfLadingDetails details, TransitDossier dossier) {

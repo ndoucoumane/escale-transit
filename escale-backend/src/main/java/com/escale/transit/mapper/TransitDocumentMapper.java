@@ -59,6 +59,8 @@ public final class TransitDocumentMapper {
                 bl.getPortOfDischarge(),
                 bl.getShipmentDate(),
                 bl.getArrivalDate(),
+                bl.getFreightTerms(),
+                bl.getFreightPayableAt(),
                 bl.getCreatedAt(),
                 bl.getUpdatedAt(),
                 bl.getVersion());
