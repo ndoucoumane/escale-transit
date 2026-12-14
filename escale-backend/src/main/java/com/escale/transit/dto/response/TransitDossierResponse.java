@@ -6,7 +6,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.escale.client.dto.response.ClientSummaryResponse;
-import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.transit.enums.DossierType;
 import com.escale.transit.enums.TransportMode;
@@ -26,6 +25,7 @@ public record TransitDossierResponse(
         String destinationCountry,
         String portOfLoading,
         String portOfDischarge,
+        String shippingLine,
         String vesselName,
         LocalDate departureDate,
         LocalDate arrivalDate,
@@ -34,7 +34,6 @@ public record TransitDossierResponse(
         DossierStatus status,
         @Schema(description = "Statuts atteignables depuis le statut actuel (selon le cycle de vie, hors permissions)")
         Set<DossierStatus> allowedTransitions,
-        DossierPriority priority,
         UserSummaryResponse assignedUser,
         @Schema(description = "Faux si le dossier est clôturé, annulé ou archivé")
         boolean editable,

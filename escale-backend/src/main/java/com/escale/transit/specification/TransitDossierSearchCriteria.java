@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
-import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.transit.enums.DossierType;
 import com.escale.transit.enums.TransportMode;
@@ -31,7 +30,6 @@ public record TransitDossierSearchCriteria(
         DossierType dossierType,
         TransportMode transportMode,
         Set<DossierStatus> statuses,
-        DossierPriority priority,
         UUID assignedUserId,
         LocalDate createdFrom,
         LocalDate createdTo,
@@ -43,7 +41,7 @@ public record TransitDossierSearchCriteria(
 
     public TransitDossierSearchCriteria withClient(UUID client) {
         return new TransitDossierSearchCriteria(dossierNumber, declarationNumber, blNumber, containerNumber, client,
-                dossierType, transportMode, statuses, priority,
+                dossierType, transportMode, statuses,
                 assignedUserId, createdFrom, createdTo, arrivalFrom, arrivalTo, deliveryFrom, deliveryTo, archived);
     }
 }

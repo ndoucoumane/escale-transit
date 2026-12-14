@@ -159,7 +159,6 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
 
         // Un dossier clôturé n'est plus modifiable et ne change plus de statut.
         Map<String, Object> edit = dossier("Modification tardive");
-        edit.put("priority", "HIGH");
         edit.put("version", 6);
         mockMvc.perform(as(put("/api/v1/transit/dossiers/{id}", id), manager).contentType(MediaType.APPLICATION_JSON)
                         .content(auth.json(edit)))
@@ -214,7 +213,6 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
     void updateValidatesAndPreservesConcurrentEdits() throws Exception {
         String id = idOf(create(agent, dossier("Avant modification")));
         Map<String, Object> edit = dossier("Après modification");
-        edit.put("priority", "URGENT");
         edit.put("assignedUserId", agentUser.getId());
         edit.put("version", 0);
 
@@ -227,7 +225,6 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
                         .content(auth.json(edit)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.subject").value("Après modification"))
-                .andExpect(jsonPath("$.data.priority").value("URGENT"))
                 .andExpect(jsonPath("$.data.assignedUser.email").value("agent@escale.test"))
                 .andExpect(jsonPath("$.data.version").value(1));
 
@@ -285,7 +282,6 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
     void multiCriteriaSearch() throws Exception {
         Client other = data.client("Thiès Transit");
         Map<String, Object> urgent = dossier("Urgent maritime");
-        urgent.put("priority", "URGENT");
         urgent.put("arrivalDate", "2026-12-20");
         urgent.put("estimatedDeliveryDate", "2026-12-28");
         urgent.put("assignedUserId", agentUser.getId());
@@ -296,7 +292,6 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
         air.put("transportMode", "AERIEN");
         air.put("dossierType", "EXPORT");
         air.put("arrivalDate", "2027-01-15");
-        air.put("priority", "LOW");
         create(agent, air);
 
         Map<String, Object> normal = dossier("Routier normal");
@@ -307,8 +302,7 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
         search(Map.of("dossierNumber", "2026-00002")).andExpect(jsonPath("$.data.content[0].subject").value("Fret aérien"));
         search(Map.of("clientId", other.getId().toString())).andExpect(jsonPath("$.data.totalElements").value(1));
         search(Map.of("transportMode", "AERIEN", "dossierType", "EXPORT")).andExpect(jsonPath("$.data.totalElements").value(1));
-        search(Map.of("priority", "URGENT")).andExpect(jsonPath("$.data.content[0].id").value(urgentId));
-        search(Map.of("assignedUserId", agentUser.getId().toString())).andExpect(jsonPath("$.data.totalElements").value(1));
+        search(Map.of("assignedUserId", agentUser.getId().toString())).andExpect(jsonPath("$.data.content[0].id").value(urgentId));
         search(Map.of("arrivalFrom", "2026-12-01", "arrivalTo", "2026-12-31")).andExpect(jsonPath("$.data.totalElements").value(1));
         search(Map.of("deliveryFrom", "2026-12-28", "deliveryTo", "2026-12-28")).andExpect(jsonPath("$.data.totalElements").value(1));
         search(Map.of("createdFrom", "2026-12-10", "createdTo", "2026-12-10")).andExpect(jsonPath("$.data.totalElements").value(3));
@@ -318,9 +312,7 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.totalElements").value(3));
         mockMvc.perform(as(get("/api/v1/transit/dossiers"), accountant).param("status", "OPEN"))
                 .andExpect(jsonPath("$.data.content[*].subject", containsInAnyOrder("Routier normal")));
-        search(Map.of("sort", "priorityRank,desc"))
-                .andExpect(jsonPath("$.data.content[0].priority").value("URGENT"))
-                .andExpect(jsonPath("$.data.content[2].priority").value("LOW"));
+        search(Map.of("sort", "priorityRank,desc")).andExpect(status().isBadRequest());
 
         search(Map.of("arrivalFrom", "2026-12-31", "arrivalTo", "2026-12-01")).andExpect(status().isBadRequest());
         search(Map.of("sort", "notes")).andExpect(status().isBadRequest());

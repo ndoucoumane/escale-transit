@@ -121,7 +121,7 @@ class SecurityMatrixIntegrationTest extends AbstractIntegrationTest {
         String dossier = """
                 {"clientId":"%s","dossierType":"IMPORT","transportMode":"MARITIME","subject":"Objet"}""".formatted(ID);
         String dossierUpdate = """
-                {"clientId":"%s","dossierType":"IMPORT","transportMode":"MARITIME","subject":"Objet","priority":"NORMAL","version":0}"""
+                {"clientId":"%s","dossierType":"IMPORT","transportMode":"MARITIME","subject":"Objet","version":0}"""
                 .formatted(ID);
         String status = """
                 {"status":"OPEN","version":0}""";

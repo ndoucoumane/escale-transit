@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import com.escale.common.validation.ValidationPatterns;
-import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierType;
 import com.escale.transit.enums.TransportMode;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -28,12 +27,13 @@ public record UpdateTransitDossierRequest(
         @Pattern(regexp = ValidationPatterns.COUNTRY_CODE, message = "doit être un code pays ISO à 2 lettres") String destinationCountry,
         @Size(max = 100) String portOfLoading,
         @Size(max = 100) String portOfDischarge,
+        @Schema(description = "Compagnie maritime (armateur), texte libre")
+        @Size(max = 100) String shippingLine,
         @Size(max = 100) String vesselName,
         LocalDate departureDate,
         LocalDate arrivalDate,
         LocalDate estimatedDeliveryDate,
         LocalDate actualDeliveryDate,
-        @NotNull DossierPriority priority,
         UUID assignedUserId,
         @Size(max = 4000) String notes,
         @Schema(description = "Version lue ; 409 si le dossier a été modifié entre-temps") @NotNull Long version) {

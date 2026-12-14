@@ -45,7 +45,7 @@ public class ClientDossierController {
             @RequestParam(required = false) Boolean archived,
             @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         TransitDossierSearchCriteria criteria = new TransitDossierSearchCriteria(null, null, null, null, null, null,
-                null, status, null,
+                null, status,
                 null, null, null, null, null, null, null, archived);
         return ApiResponse.success(dossierService.searchForClient(clientId, criteria, pageable));
     }

@@ -66,9 +66,6 @@ public final class TransitDossierSpecifications {
             if (criteria.statuses() != null && !criteria.statuses().isEmpty()) {
                 predicates.add(root.get("status").in(criteria.statuses()));
             }
-            if (criteria.priority() != null) {
-                predicates.add(cb.equal(root.get("priority"), criteria.priority()));
-            }
             if (criteria.assignedUserId() != null) {
                 Subquery<Integer> assigned = query.subquery(Integer.class);
                 Root<DossierAssignment> assignment = assigned.from(DossierAssignment.class);

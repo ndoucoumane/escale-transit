@@ -7,7 +7,6 @@ import com.escale.client.entity.Client;
 import com.escale.common.exception.BusinessException;
 import com.escale.common.persistence.AuditableEntity;
 import com.escale.transit.TransitErrorCode;
-import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.transit.enums.DossierType;
 import com.escale.transit.enums.TransportMode;
@@ -23,8 +22,6 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.Generated;
-import org.hibernate.generator.EventType;
 
 /**
  * Dossier de transit. Son statut n'évolue que via {@link #changeStatus}, appelé par le service
@@ -72,6 +69,9 @@ public class TransitDossier extends AuditableEntity {
     @Column(name = "port_of_discharge", length = 100)
     private String portOfDischarge;
 
+    @Column(name = "shipping_line", length = 100)
+    private String shippingLine;
+
     @Column(name = "vessel_name", length = 100)
     private String vesselName;
 
@@ -91,15 +91,6 @@ public class TransitDossier extends AuditableEntity {
     @Column(name = "status", nullable = false, length = 20)
     private DossierStatus status;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "priority", nullable = false, length = 10)
-    private DossierPriority priority;
-
-    /** Colonne calculée par PostgreSQL (tri métier par priorité). */
-    @Generated(event = {EventType.INSERT, EventType.UPDATE})
-    @Column(name = "priority_rank", insertable = false, updatable = false)
-    private Short priorityRank;
-
     /** Agent responsable principal : reflet de l'affectation LEAD active (voir DossierAssignmentService). */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_user_id")
@@ -114,21 +105,18 @@ public class TransitDossier extends AuditableEntity {
     @Column(name = "notes", length = 4000)
     private String notes;
 
-    public static TransitDossier create(String dossierNumber, Client client, DossierDetails details,
-                                        DossierPriority priority) {
+    public static TransitDossier create(String dossierNumber, Client client, DossierDetails details) {
         TransitDossier dossier = new TransitDossier();
         dossier.dossierNumber = dossierNumber;
         dossier.status = DossierStatus.DRAFT;
         dossier.client = client;
-        dossier.priority = priority;
         dossier.apply(details);
         return dossier;
     }
 
-    public void update(Client client, DossierDetails details, DossierPriority priority) {
+    public void update(Client client, DossierDetails details) {
         assertEditable();
         this.client = client;
-        this.priority = priority;
         apply(details);
     }
 
@@ -184,6 +172,7 @@ public class TransitDossier extends AuditableEntity {
         this.destinationCountry = details.destinationCountry();
         this.portOfLoading = details.portOfLoading();
         this.portOfDischarge = details.portOfDischarge();
+        this.shippingLine = details.shippingLine();
         this.vesselName = details.vesselName();
         this.departureDate = details.departureDate();
         this.arrivalDate = details.arrivalDate();
@@ -203,6 +192,7 @@ public class TransitDossier extends AuditableEntity {
             String destinationCountry,
             String portOfLoading,
             String portOfDischarge,
+            String shippingLine,
             String vesselName,
             LocalDate departureDate,
             LocalDate arrivalDate,

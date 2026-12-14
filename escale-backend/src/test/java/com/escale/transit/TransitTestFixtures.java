@@ -3,7 +3,6 @@ package com.escale.transit;
 import com.escale.client.entity.Client;
 import com.escale.client.enums.ClientType;
 import com.escale.transit.entity.TransitDossier;
-import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.transit.enums.DossierType;
 import com.escale.transit.enums.TransportMode;
@@ -20,7 +19,7 @@ final class TransitTestFixtures {
                 null, null, null, null, null, null, "SN", null));
         TransitDossier dossier = TransitDossier.create("ESC-2026-00001", client, new TransitDossier.DossierDetails(
                 DossierType.IMPORT, TransportMode.MARITIME, null, "Objet", null, null, null, null, null, null,
-                null, null, null, null, null), DossierPriority.NORMAL);
+                null, null, null, null, null, null));
         ReflectionTestUtils.setField(dossier, "status", status);
         ReflectionTestUtils.setField(dossier, "version", 1L);
         return dossier;

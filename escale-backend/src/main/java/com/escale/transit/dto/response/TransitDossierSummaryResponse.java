@@ -9,7 +9,6 @@ import java.util.UUID;
 import com.escale.client.dto.response.ClientSummaryResponse;
 import com.escale.transit.enums.AssignmentRole;
 import com.escale.transit.enums.CustomsStatus;
-import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.user.dto.response.UserSummaryResponse;
 
@@ -18,7 +17,6 @@ public record TransitDossierSummaryResponse(
         UUID id,
         String dossierNumber,
         DossierStatus status,
-        DossierPriority priority,
         ClientSummaryResponse client,
         List<Assignee> activeAssignees,
         Declarations declarations,

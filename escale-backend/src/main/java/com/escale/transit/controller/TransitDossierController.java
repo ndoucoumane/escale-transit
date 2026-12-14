@@ -15,7 +15,6 @@ import com.escale.transit.dto.request.CreateTransitDossierRequest;
 import com.escale.transit.dto.request.UpdateTransitDossierRequest;
 import com.escale.transit.dto.response.DossierStatusHistoryResponse;
 import com.escale.transit.dto.response.TransitDossierResponse;
-import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.transit.enums.DossierType;
 import com.escale.transit.enums.TransportMode;
@@ -58,8 +57,8 @@ public class TransitDossierController {
 
     @Operation(summary = "Rechercher des dossiers", description = """
             Recherche multicritère paginée, dossiers non archivés par défaut. Dates au format AAAA-MM-JJ, bornes incluses. \
-            Tri autorisé sur : dossierNumber, createdAt, updatedAt, departureDate, arrivalDate, estimatedDeliveryDate, \
-            priorityRank (priorité métier). Requiert TRANSIT_DOSSIER_READ.""")
+            Tri autorisé sur : dossierNumber, createdAt, updatedAt, departureDate, arrivalDate, estimatedDeliveryDate. \
+            Requiert TRANSIT_DOSSIER_READ.""")
     @GetMapping
     @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_DOSSIER_READ + "')")
     public ApiResponse<PageResponse<TransitDossierResponse>> search(
@@ -71,7 +70,6 @@ public class TransitDossierController {
             @RequestParam(required = false) DossierType dossierType,
             @RequestParam(required = false) TransportMode transportMode,
             @Parameter(description = "Répétable : status=OPEN&status=BLOCKED") @RequestParam(required = false) Set<DossierStatus> status,
-            @RequestParam(required = false) DossierPriority priority,
             @Parameter(description = "Agent affecté (principal ou en appui), affectation active")
             @RequestParam(required = false) UUID assignedUserId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate createdFrom,
@@ -86,7 +84,7 @@ public class TransitDossierController {
             @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return ApiResponse.success(dossierService.search(new TransitDossierSearchCriteria(dossierNumber,
                 declarationNumber, blNumber, containerNumber, clientId,
-                dossierType, transportMode, status, priority, assignedUserId, createdFrom, createdTo, arrivalFrom,
+                dossierType, transportMode, status, assignedUserId, createdFrom, createdTo, arrivalFrom,
                 arrivalTo, deliveryFrom, deliveryTo, archived), pageable));
     }
 

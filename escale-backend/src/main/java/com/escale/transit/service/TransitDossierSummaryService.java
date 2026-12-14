@@ -80,7 +80,6 @@ public class TransitDossierSummaryService {
                 dossier.getId(),
                 dossier.getDossierNumber(),
                 dossier.getStatus(),
-                dossier.getPriority(),
                 ClientMapper.toSummary(dossier.getClient()),
                 assignees,
                 new Declarations(byStatus.values().stream().mapToLong(Long::longValue).sum(), byStatus),

@@ -32,7 +32,6 @@ import com.escale.transit.dto.response.TransitDossierResponse;
 import com.escale.transit.entity.DossierAssignment;
 import com.escale.transit.entity.DossierStatusHistory;
 import com.escale.transit.entity.TransitDossier;
-import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.transit.enums.DossierType;
 import com.escale.transit.enums.TransportMode;
@@ -92,9 +91,9 @@ class TransitDossierServiceTest {
 
         assertThat(dossier.dossierNumber()).isEqualTo("ESC-2026-00007");
         assertThat(dossier.status()).isEqualTo(DossierStatus.DRAFT);
-        assertThat(dossier.priority()).isEqualTo(DossierPriority.NORMAL);
         assertThat(dossier.allowedTransitions()).containsExactlyInAnyOrder(DossierStatus.OPEN, DossierStatus.CANCELLED);
         assertThat(dossier.originCountry()).isEqualTo("CN");
+        assertThat(dossier.shippingLine()).isEqualTo("CMA CGM");
         ArgumentCaptor<DossierStatusHistory> history = ArgumentCaptor.forClass(DossierStatusHistory.class);
         verify(historyRepository).save(history.capture());
         assertThat(history.getValue().getOldStatus()).isNull();
@@ -169,8 +168,8 @@ class TransitDossierServiceTest {
     void actualDeliveryCannotBeInTheFuture() {
         TransitDossier dossier = existing(DossierStatus.IN_PROGRESS);
         UpdateTransitDossierRequest request = new UpdateTransitDossierRequest(client.getId(), DossierType.IMPORT,
-                TransportMode.MARITIME, null, "Objet", null, null, null, null, null, null, null, null, null,
-                TODAY.plusDays(1), DossierPriority.HIGH, null, null, 5L);
+                TransportMode.MARITIME, null, "Objet", null, null, null, null, null, null, null, null, null, null,
+                TODAY.plusDays(1), null, null, 5L);
 
         assertThatThrownBy(() -> service.update(agent, dossier.getId(), request))
                 .isInstanceOf(ValidationException.class)
@@ -246,20 +245,21 @@ class TransitDossierServiceTest {
 
     private CreateTransitDossierRequest create(LocalDate departure, LocalDate arrival, UUID assignee) {
         return new CreateTransitDossierRequest(client.getId(), DossierType.IMPORT, TransportMode.MARITIME, null,
-                "  Importation   de riz ", "Riz brisé", "cn", "SN", "Shanghai", "Dakar", "MSC Aurora",
-                departure, arrival, null, null, assignee, null);
+                "  Importation   de riz ", "Riz brisé", "cn", "SN", "Shanghai", "Dakar", "  CMA   CGM ",
+                "MSC Aurora",
+                departure, arrival, null, assignee, null);
     }
 
     private UpdateTransitDossierRequest update(Long version) {
         return new UpdateTransitDossierRequest(client.getId(), DossierType.IMPORT, TransportMode.MARITIME, null,
-                "Objet modifié", null, null, null, null, null, null, null, null, null, null, DossierPriority.HIGH,
+                "Objet modifié", null, null, null, null, null, null, null, null, null, null, null,
                 null, null, version);
     }
 
     private TransitDossier existing(DossierStatus status) {
         TransitDossier dossier = TransitDossier.create("ESC-2026-00001", client, new TransitDossier.DossierDetails(
                 DossierType.IMPORT, TransportMode.MARITIME, null, "Objet", null, null, null, null, null, null,
-                null, null, null, null, null), DossierPriority.NORMAL);
+                null, null, null, null, null, null));
         ReflectionTestUtils.setField(dossier, "status", status);
         ReflectionTestUtils.setField(dossier, "version", 5L);
         when(dossierRepository.findWithRelationsById(dossier.getId())).thenReturn(Optional.of(dossier));

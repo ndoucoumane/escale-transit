@@ -34,7 +34,6 @@ import com.escale.transit.dto.response.TransitDossierResponse;
 import com.escale.transit.entity.DossierStatusHistory;
 import com.escale.transit.entity.TransitDossier;
 import com.escale.transit.entity.TransitDossier.DossierDetails;
-import com.escale.transit.enums.DossierPriority;
 import com.escale.transit.enums.DossierStatus;
 import com.escale.transit.enums.DossierType;
 import com.escale.transit.enums.TransportMode;
@@ -59,7 +58,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TransitDossierService {
 
     public static final Set<String> SORTABLE_FIELDS = Set.of("dossierNumber", "createdAt", "updatedAt",
-            "departureDate", "arrivalDate", "estimatedDeliveryDate", "priorityRank");
+            "departureDate", "arrivalDate", "estimatedDeliveryDate");
 
     private static final Logger log = LoggerFactory.getLogger(TransitDossierService.class);
 
@@ -139,12 +138,11 @@ public class TransitDossierService {
         }
         DossierDetails details = normalize(request.dossierType(), request.transportMode(), request.operationType(),
                 request.subject(), request.goodsDescription(), request.originCountry(), request.destinationCountry(),
-                request.portOfLoading(), request.portOfDischarge(), request.vesselName(), request.departureDate(),
-                request.arrivalDate(), request.estimatedDeliveryDate(), null, request.notes());
-        DossierPriority priority = request.priority() != null ? request.priority() : DossierPriority.NORMAL;
+                request.portOfLoading(), request.portOfDischarge(), request.shippingLine(), request.vesselName(),
+                request.departureDate(), request.arrivalDate(), request.estimatedDeliveryDate(), null, request.notes());
 
         TransitDossier dossier = dossierRepository.save(
-                TransitDossier.create(numberGenerator.next(), client, details, priority));
+                TransitDossier.create(numberGenerator.next(), client, details));
         recordHistory(dossier, null, DossierStatus.DRAFT, null, actor);
         dossierRepository.flush();
         if (request.assignedUserId() != null) {
@@ -171,11 +169,12 @@ public class TransitDossierService {
         }
         DossierDetails details = normalize(request.dossierType(), request.transportMode(), request.operationType(),
                 request.subject(), request.goodsDescription(), request.originCountry(), request.destinationCountry(),
-                request.portOfLoading(), request.portOfDischarge(), request.vesselName(), request.departureDate(),
-                request.arrivalDate(), request.estimatedDeliveryDate(), request.actualDeliveryDate(), request.notes());
+                request.portOfLoading(), request.portOfDischarge(), request.shippingLine(), request.vesselName(),
+                request.departureDate(), request.arrivalDate(), request.estimatedDeliveryDate(),
+                request.actualDeliveryDate(), request.notes());
 
         assignmentService.changeLead(actor, dossier, request.assignedUserId(), false);
-        dossier.update(client, details, request.priority());
+        dossier.update(client, details);
         dossierRepository.flush();
         log.info("Dossier {} modifié", dossier.getDossierNumber());
         return TransitDossierMapper.toResponse(dossier);
@@ -229,7 +228,7 @@ public class TransitDossierService {
     private DossierDetails normalize(DossierType dossierType, TransportMode transportMode, String operationType,
                                      String subject, String goodsDescription, String originCountry,
                                      String destinationCountry, String portOfLoading, String portOfDischarge,
-                                     String vesselName, LocalDate departureDate, LocalDate arrivalDate,
+                                     String shippingLine, String vesselName, LocalDate departureDate, LocalDate arrivalDate,
                                      LocalDate estimatedDeliveryDate, LocalDate actualDeliveryDate, String notes) {
         validateDates(departureDate, arrivalDate, estimatedDeliveryDate, actualDeliveryDate);
         return new DossierDetails(
@@ -242,6 +241,7 @@ public class TransitDossierService {
                 CountryCodes.normalizeOrNull(destinationCountry, "destinationCountry"),
                 TextNormalizer.collapseWhitespace(portOfLoading),
                 TextNormalizer.collapseWhitespace(portOfDischarge),
+                TextNormalizer.collapseWhitespace(shippingLine),
                 TextNormalizer.collapseWhitespace(vesselName),
                 departureDate,
                 arrivalDate,
