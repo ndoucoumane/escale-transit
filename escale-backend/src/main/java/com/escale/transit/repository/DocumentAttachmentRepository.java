@@ -12,11 +12,15 @@ public interface DocumentAttachmentRepository extends JpaRepository<DocumentAtta
 
     List<DocumentAttachment> findByBillOfLadingIdOrderByCreatedAtAsc(UUID billOfLadingId);
 
+    List<DocumentAttachment> findByAirWaybillIdOrderByCreatedAtAsc(UUID airWaybillId);
+
     List<DocumentAttachment> findByFeeIdOrderByCreatedAtAsc(UUID feeId);
 
     long countByDeclarationId(UUID declarationId);
 
     long countByBillOfLadingId(UUID billOfLadingId);
+
+    long countByAirWaybillId(UUID airWaybillId);
 
     long countByFeeId(UUID feeId);
 }

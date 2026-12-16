@@ -49,13 +49,16 @@ public class TestDataFactory {
     /** Supprime utilisateurs, sessions et rôles personnalisés ; conserve le référentiel issu des migrations. */
     public void resetDatabase() {
         jdbcTemplate.batchUpdate(
+                "DELETE FROM shipping_line_free_time",
                 "DELETE FROM dossier_assignment",
                 "DELETE FROM dossier_container",
                 "DELETE FROM container",
                 "DELETE FROM document_attachment_content",
                 "DELETE FROM document_attachment",
+                "DELETE FROM bad_return",
                 "DELETE FROM dossier_fee",
                 "DELETE FROM bill_of_lading",
+                "DELETE FROM air_waybill",
                 "DELETE FROM customs_declaration",
                 "DELETE FROM dossier_status_history",
                 "DELETE FROM transit_dossier",

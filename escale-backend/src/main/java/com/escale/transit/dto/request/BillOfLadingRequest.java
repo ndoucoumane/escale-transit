@@ -13,9 +13,7 @@ import jakarta.validation.constraints.Size;
 public record BillOfLadingRequest(
         @Schema(description = "Normalisé en majuscules sans espace ; unique au sein du dossier")
         @NotBlank @Size(max = 50) String blNumber,
-        @NotNull BillOfLadingType blType,
-        @Schema(description = "Précision du type : obligatoire si blType = OTHER, ignorée sinon", example = "Sea Waybill")
-        @Size(max = 100) String blTypeOther,
+        @Schema(description = "BL original, Sea Waybill ou copie") @NotNull BillOfLadingType blType,
         @Size(max = 100) String shippingCompany,
         @Size(max = 100) String vesselName,
         @Size(max = 100) String portOfLoading,

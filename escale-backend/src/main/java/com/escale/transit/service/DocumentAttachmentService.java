@@ -18,6 +18,7 @@ import com.escale.transit.entity.DocumentAttachmentContent;
 import com.escale.transit.entity.TransitDossier;
 import com.escale.transit.enums.AttachmentOwnerType;
 import com.escale.transit.mapper.TransitDocumentMapper;
+import com.escale.transit.repository.AirWaybillRepository;
 import com.escale.transit.repository.BillOfLadingRepository;
 import com.escale.transit.repository.CustomsDeclarationRepository;
 import com.escale.transit.repository.DocumentAttachmentContentRepository;
@@ -29,7 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Pièces jointes des déclarations, BL et frais. Seuls les PDF, PNG et JPEG sont acceptés, reconnus à leur
+ * Pièces jointes des déclarations, BL, LTA et frais. Seuls les PDF, PNG et JPEG sont acceptés, reconnus à leur
  * contenu (signature du fichier) et non à leur nom ; 10 Mo et {@value #MAX_PER_OWNER} pièces au plus par
  * élément. Ajout et suppression suivent la règle « dossier modifiable » ; les droits sont vérifiés par
  * le contrôleur selon l'élément (frais : TRANSIT_FEE_MANAGE, sinon TRANSIT_DOSSIER_UPDATE).
@@ -49,16 +50,18 @@ public class DocumentAttachmentService {
     private final DocumentAttachmentContentRepository contentRepository;
     private final CustomsDeclarationRepository declarations;
     private final BillOfLadingRepository billsOfLading;
+    private final AirWaybillRepository airWaybills;
     private final DossierFeeRepository fees;
 
     public DocumentAttachmentService(DocumentAttachmentRepository repository,
                                      DocumentAttachmentContentRepository contentRepository,
                                      CustomsDeclarationRepository declarations, BillOfLadingRepository billsOfLading,
-                                     DossierFeeRepository fees) {
+                                     AirWaybillRepository airWaybills, DossierFeeRepository fees) {
         this.repository = repository;
         this.contentRepository = contentRepository;
         this.declarations = declarations;
         this.billsOfLading = billsOfLading;
+        this.airWaybills = airWaybills;
         this.fees = fees;
     }
 
@@ -67,6 +70,7 @@ public class DocumentAttachmentService {
         List<DocumentAttachment> attachments = switch (ownerType) {
             case DECLARATION -> repository.findByDeclarationIdOrderByCreatedAtAsc(ownerId);
             case BILL_OF_LADING -> repository.findByBillOfLadingIdOrderByCreatedAtAsc(ownerId);
+            case AIR_WAYBILL -> repository.findByAirWaybillIdOrderByCreatedAtAsc(ownerId);
             case FEE -> repository.findByFeeIdOrderByCreatedAtAsc(ownerId);
         };
         return attachments.stream().map(TransitDocumentMapper::toResponse).toList();
@@ -176,6 +180,7 @@ public class DocumentAttachmentService {
         return switch (ownerType) {
             case DECLARATION -> repository.countByDeclarationId(ownerId);
             case BILL_OF_LADING -> repository.countByBillOfLadingId(ownerId);
+            case AIR_WAYBILL -> repository.countByAirWaybillId(ownerId);
             case FEE -> repository.countByFeeId(ownerId);
         };
     }
@@ -186,6 +191,8 @@ public class DocumentAttachmentService {
                     .orElseThrow(() -> ResourceNotFoundException.of("Déclaration", ownerId)).getDossier();
             case BILL_OF_LADING -> billsOfLading.findWithDossierById(ownerId)
                     .orElseThrow(() -> ResourceNotFoundException.of("BL", ownerId)).getDossier();
+            case AIR_WAYBILL -> airWaybills.findWithDossierById(ownerId)
+                    .orElseThrow(() -> ResourceNotFoundException.of("LTA", ownerId)).getDossier();
             case FEE -> fees.findWithDossierById(ownerId)
                     .orElseThrow(() -> ResourceNotFoundException.of("Frais", ownerId)).getDossier();
         };

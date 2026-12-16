@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Pièces jointes des déclarations, BL et frais : un jeu d'endpoints par élément, pour que chaque ajout
+ * Pièces jointes des déclarations, BL, LTA et frais : un jeu d'endpoints par élément, pour que chaque ajout
  * ou suppression exige la permission de modification de cet élément.
  */
 @Tag(name = "Pièces jointes", description = "PDF, PNG ou JPEG de 10 Mo au plus, 20 par élément. "
@@ -96,6 +96,31 @@ public class DocumentAttachmentController {
     @PreAuthorize(UPDATE)
     public ResponseEntity<Void> deleteFromBillOfLading(@PathVariable UUID id, @PathVariable UUID attachmentId) {
         attachmentService.delete(AttachmentOwnerType.BILL_OF_LADING, id, attachmentId);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ---------------------------------------------------------------- LTA
+
+    @Operation(summary = "Pièces jointes d'une LTA", description = "Requiert TRANSIT_DOSSIER_READ.")
+    @GetMapping("/air-waybills/{id}/attachments")
+    @PreAuthorize(READ)
+    public ApiResponse<List<AttachmentResponse>> listForAirWaybill(@PathVariable UUID id) {
+        return ApiResponse.success(attachmentService.list(AttachmentOwnerType.AIR_WAYBILL, id));
+    }
+
+    @Operation(summary = "Joindre un fichier à une LTA", description = "Requiert TRANSIT_DOSSIER_UPDATE.")
+    @PostMapping(path = "/air-waybills/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(UPDATE)
+    public ResponseEntity<ApiResponse<AttachmentResponse>> uploadToAirWaybill(@PathVariable UUID id,
+                                                                              @RequestPart("file") MultipartFile file) {
+        return created(AttachmentOwnerType.AIR_WAYBILL, id, file);
+    }
+
+    @Operation(summary = "Retirer une pièce jointe d'une LTA", description = "Requiert TRANSIT_DOSSIER_UPDATE.")
+    @DeleteMapping("/air-waybills/{id}/attachments/{attachmentId}")
+    @PreAuthorize(UPDATE)
+    public ResponseEntity<Void> deleteFromAirWaybill(@PathVariable UUID id, @PathVariable UUID attachmentId) {
+        attachmentService.delete(AttachmentOwnerType.AIR_WAYBILL, id, attachmentId);
         return ResponseEntity.noContent().build();
     }
 

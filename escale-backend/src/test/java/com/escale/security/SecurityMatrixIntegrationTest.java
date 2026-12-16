@@ -123,6 +123,8 @@ class SecurityMatrixIntegrationTest extends AbstractIntegrationTest {
         String dossierUpdate = """
                 {"clientId":"%s","dossierType":"IMPORT","transportMode":"MARITIME","subject":"Objet","version":0}"""
                 .formatted(ID);
+        String freeTime = """
+                {"shippingLine":"MSC","demurrageFreeDays":10,"detentionFreeDays":7,"version":0}""";
         String status = """
                 {"status":"OPEN","version":0}""";
         String declaration = """
@@ -130,7 +132,13 @@ class SecurityMatrixIntegrationTest extends AbstractIntegrationTest {
         String declarationUpdate = """
                 {"declarationNumber":"D-1","customsOffice":"Dakar","customsStatus":"DRAFT","version":0}""";
         String bl = """
-                {"blNumber":"MEDU1","blType":"MASTER","version":0}""";
+                {"blNumber":"MEDU1","blType":"ORIGINAL","version":0}""";
+        String badReturn = """
+                {"returnedOn":"2026-12-01","returnedBy":"CUSTOMS","reason":"Manque"}""";
+        String resubmission = """
+                {"resubmittedOn":"2026-12-02"}""";
+        String awb = """
+                {"awbNumber":"057-12345675","awbType":"MASTER","version":0}""";
         String container = """
                 {"containerNumber":"CSQU3054383","containerType":"DRY","sizeFeet":20}""";
         String fee = """
@@ -159,6 +167,9 @@ class SecurityMatrixIntegrationTest extends AbstractIntegrationTest {
                 Arguments.of(HttpMethod.PATCH, base + "transit/dossiers/" + ID + "/archive", null, operationalStaff),
                 Arguments.of(HttpMethod.POST, base + "transit/dossiers/" + ID + "/assignments", assignment, operationalStaff),
                 Arguments.of(HttpMethod.DELETE, base + "transit/dossiers/" + ID + "/assignments/" + ID, null, operationalStaff),
+                Arguments.of(HttpMethod.POST, base + "transit/free-time-grid", freeTime, operationalStaff),
+                Arguments.of(HttpMethod.PUT, base + "transit/free-time-grid/" + ID, freeTime, operationalStaff),
+                Arguments.of(HttpMethod.DELETE, base + "transit/free-time-grid/" + ID, null, operationalStaff),
                 // Écritures interdites aux profils en lecture seule.
                 Arguments.of(HttpMethod.POST, base + "clients", client, readOnly),
                 Arguments.of(HttpMethod.PUT, base + "clients/" + ID, clientUpdate, readOnly),
@@ -172,15 +183,23 @@ class SecurityMatrixIntegrationTest extends AbstractIntegrationTest {
                 Arguments.of(HttpMethod.DELETE, base + "transit/declarations/" + ID, null, readOnly),
                 Arguments.of(HttpMethod.POST, base + "transit/dossiers/" + ID + "/bills-of-lading", bl, readOnly),
                 Arguments.of(HttpMethod.DELETE, base + "transit/bills-of-lading/" + ID, null, readOnly),
+                Arguments.of(HttpMethod.POST, base + "transit/dossiers/" + ID + "/air-waybills", awb, readOnly),
+                Arguments.of(HttpMethod.PUT, base + "transit/air-waybills/" + ID, awb, readOnly),
+                Arguments.of(HttpMethod.DELETE, base + "transit/air-waybills/" + ID, null, readOnly),
                 Arguments.of(HttpMethod.POST, base + "transit/dossiers/" + ID + "/containers", container, readOnly),
                 Arguments.of(HttpMethod.DELETE, base + "transit/dossiers/" + ID + "/containers/" + ID, null, readOnly),
                 // Frais : le comptable les gère, le magasinier les consulte seulement.
                 Arguments.of(HttpMethod.POST, base + "transit/dossiers/" + ID + "/fees", fee, List.of("WAREHOUSE_KEEPER")),
                 Arguments.of(HttpMethod.PUT, base + "transit/fees/" + ID, fee, List.of("WAREHOUSE_KEEPER")),
                 Arguments.of(HttpMethod.DELETE, base + "transit/fees/" + ID, null, List.of("WAREHOUSE_KEEPER")),
+                Arguments.of(HttpMethod.POST, base + "transit/fees/" + ID + "/returns", badReturn,
+                        List.of("WAREHOUSE_KEEPER")),
+                Arguments.of(HttpMethod.POST, base + "transit/fees/" + ID + "/resubmission", resubmission,
+                        List.of("WAREHOUSE_KEEPER")),
                 // Pièces jointes : mêmes droits que l'élément auquel elles appartiennent.
                 Arguments.of(HttpMethod.DELETE, base + "transit/declarations/" + ID + "/attachments/" + ID, null, readOnly),
                 Arguments.of(HttpMethod.DELETE, base + "transit/bills-of-lading/" + ID + "/attachments/" + ID, null, readOnly),
+                Arguments.of(HttpMethod.DELETE, base + "transit/air-waybills/" + ID + "/attachments/" + ID, null, readOnly),
                 Arguments.of(HttpMethod.DELETE, base + "transit/fees/" + ID + "/attachments/" + ID, null,
                         List.of("WAREHOUSE_KEEPER")));
     }

@@ -4,7 +4,6 @@ import static com.escale.transit.enums.DossierStatus.BLOCKED;
 import static com.escale.transit.enums.DossierStatus.CANCELLED;
 import static com.escale.transit.enums.DossierStatus.CLOSED;
 import static com.escale.transit.enums.DossierStatus.COMPLETED;
-import static com.escale.transit.enums.DossierStatus.DRAFT;
 import static com.escale.transit.enums.DossierStatus.IN_PROGRESS;
 import static com.escale.transit.enums.DossierStatus.OPEN;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,7 +21,6 @@ class DossierStatusPolicyTest {
 
     /** Matrice complète attendue : toute transition absente d'ici doit être refusée. */
     private static final Set<String> EXPECTED = Set.of(
-            "DRAFT>OPEN", "DRAFT>CANCELLED",
             "OPEN>IN_PROGRESS", "OPEN>CANCELLED",
             "IN_PROGRESS>BLOCKED", "IN_PROGRESS>COMPLETED", "IN_PROGRESS>CANCELLED",
             "BLOCKED>IN_PROGRESS", "BLOCKED>CANCELLED",
@@ -44,19 +42,13 @@ class DossierStatusPolicyTest {
         assertThat(DossierStatusPolicy.allowedFrom(CANCELLED)).isEmpty();
         assertThat(EnumSet.of(CLOSED, CANCELLED)).allMatch(DossierStatus::isTerminal);
         assertThat(CANCELLED.isActive()).as("un dossier annulé n'est pas actif").isFalse();
-        assertThat(DRAFT.isActive()).isFalse();
+        assertThat(OPEN.isActive()).isTrue();
     }
 
     @Test
-    void sensitiveTransitionsRequireReasonAndClosePermission() {
-        assertThat(DossierStatusPolicy.requiresReason(IN_PROGRESS, BLOCKED)).isTrue();
-        assertThat(DossierStatusPolicy.requiresReason(OPEN, CANCELLED)).isTrue();
-        assertThat(DossierStatusPolicy.requiresReason(COMPLETED, IN_PROGRESS)).isTrue();
-        assertThat(DossierStatusPolicy.requiresReason(BLOCKED, IN_PROGRESS)).isFalse();
-        assertThat(DossierStatusPolicy.requiresReason(DRAFT, OPEN)).isFalse();
-
+    void sensitiveTransitionsRequireClosePermission() {
         assertThat(DossierStatusPolicy.requiresClosePermission(COMPLETED, CLOSED)).isTrue();
-        assertThat(DossierStatusPolicy.requiresClosePermission(DRAFT, CANCELLED)).isTrue();
+        assertThat(DossierStatusPolicy.requiresClosePermission(OPEN, CANCELLED)).isTrue();
         assertThat(DossierStatusPolicy.requiresClosePermission(COMPLETED, IN_PROGRESS)).isTrue();
         assertThat(DossierStatusPolicy.requiresClosePermission(IN_PROGRESS, COMPLETED)).isFalse();
         assertThat(DossierStatusPolicy.requiresClosePermission(BLOCKED, IN_PROGRESS)).isFalse();

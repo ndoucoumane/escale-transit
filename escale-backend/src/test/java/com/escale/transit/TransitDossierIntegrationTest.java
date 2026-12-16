@@ -138,45 +138,41 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
         String id = idOf(create(agent, dossier("Cycle complet"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string(HttpHeaders.LOCATION, containsString("/api/v1/transit/dossiers/")))
-                .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.status").value("OPEN"))
                 .andExpect(jsonPath("$.data.client.code").value(client.getCode())));
 
-        changeStatus(agent, id, "OPEN", null, 0).andExpect(status().isOk());
-        changeStatus(agent, id, "IN_PROGRESS", null, 1).andExpect(status().isOk());
-        changeStatus(agent, id, "BLOCKED", null, 2)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("reason"));
-        changeStatus(agent, id, "BLOCKED", "Documents douaniers manquants", 2).andExpect(status().isOk());
-        changeStatus(agent, id, "IN_PROGRESS", null, 3).andExpect(status().isOk());
-        changeStatus(agent, id, "COMPLETED", null, 4).andExpect(status().isOk());
-        changeStatus(agent, id, "CLOSED", null, 5)
+        changeStatus(agent, id, "IN_PROGRESS", null, 0).andExpect(status().isOk());
+        changeStatus(agent, id, "BLOCKED", "Documents douaniers manquants", 1).andExpect(status().isOk());
+        changeStatus(agent, id, "IN_PROGRESS", null, 2).andExpect(status().isOk());
+        changeStatus(agent, id, "COMPLETED", null, 3).andExpect(status().isOk());
+        changeStatus(agent, id, "CLOSED", null, 4)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("INSUFFICIENT_PRIVILEGES"));
-        changeStatus(manager, id, "CLOSED", null, 5)
+        changeStatus(manager, id, "CLOSED", null, 4)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.closedAt").value("2026-12-10T09:00:00Z"))
                 .andExpect(jsonPath("$.data.editable").value(false));
 
         // Un dossier clôturé n'est plus modifiable et ne change plus de statut.
         Map<String, Object> edit = dossier("Modification tardive");
-        edit.put("version", 6);
+        edit.put("version", 5);
         mockMvc.perform(as(put("/api/v1/transit/dossiers/{id}", id), manager).contentType(MediaType.APPLICATION_JSON)
                         .content(auth.json(edit)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DOSSIER_NOT_EDITABLE"));
-        changeStatus(manager, id, "IN_PROGRESS", "Réouverture", 6)
+        changeStatus(manager, id, "IN_PROGRESS", "Réouverture", 5)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DOSSIER_NOT_EDITABLE"));
 
         mockMvc.perform(as(get("/api/v1/transit/dossiers/{id}/history", id), accountant))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(7))
+                .andExpect(jsonPath("$.data.length()").value(6))
                 .andExpect(jsonPath("$.data[0].oldStatus").doesNotExist())
-                .andExpect(jsonPath("$.data[0].newStatus").value("DRAFT"))
-                .andExpect(jsonPath("$.data[3].newStatus").value("BLOCKED"))
-                .andExpect(jsonPath("$.data[3].reason").value("Documents douaniers manquants"))
-                .andExpect(jsonPath("$.data[3].changedBy.email").value("agent@escale.test"))
-                .andExpect(jsonPath("$.data[6].changedBy.email").value("manager@escale.test"));
+                .andExpect(jsonPath("$.data[0].newStatus").value("OPEN"))
+                .andExpect(jsonPath("$.data[2].newStatus").value("BLOCKED"))
+                .andExpect(jsonPath("$.data[2].reason").value("Documents douaniers manquants"))
+                .andExpect(jsonPath("$.data[2].changedBy.email").value("agent@escale.test"))
+                .andExpect(jsonPath("$.data[5].changedBy.email").value("manager@escale.test"));
 
         // Archivage : réservé au responsable, puis exclu de la recherche par défaut.
         mockMvc.perform(as(patch("/api/v1/transit/dossiers/{id}/archive", id), agent)).andExpect(status().isForbidden());
@@ -194,9 +190,9 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
         changeStatus(agent, id, "COMPLETED", null, 0)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("INVALID_STATUS_TRANSITION"))
-                .andExpect(jsonPath("$.detail", containsString("OPEN")));
-        changeStatus(agent, id, "OPEN", null, 0).andExpect(status().isOk());
-        changeStatus(agent, id, "IN_PROGRESS", null, 0)
+                .andExpect(jsonPath("$.detail", containsString("IN_PROGRESS")));
+        changeStatus(agent, id, "IN_PROGRESS", null, 0).andExpect(status().isOk());
+        changeStatus(agent, id, "COMPLETED", null, 0)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("CONCURRENT_MODIFICATION"));
         mockMvc.perform(as(patch("/api/v1/transit/dossiers/{id}/archive", id), manager))
@@ -297,7 +293,7 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> normal = dossier("Routier normal");
         normal.put("transportMode", "ROUTIER");
         String normalId = idOf(create(agent, normal));
-        changeStatus(agent, normalId, "OPEN", null, 0);
+        changeStatus(agent, normalId, "IN_PROGRESS", null, 0);
 
         search(Map.of("dossierNumber", "2026-00002")).andExpect(jsonPath("$.data.content[0].subject").value("Fret aérien"));
         search(Map.of("clientId", other.getId().toString())).andExpect(jsonPath("$.data.totalElements").value(1));
@@ -308,9 +304,9 @@ class TransitDossierIntegrationTest extends AbstractIntegrationTest {
         search(Map.of("createdFrom", "2026-12-10", "createdTo", "2026-12-10")).andExpect(jsonPath("$.data.totalElements").value(3));
         search(Map.of("createdFrom", "2026-12-11")).andExpect(jsonPath("$.data.totalElements").value(0));
 
-        mockMvc.perform(as(get("/api/v1/transit/dossiers"), accountant).param("status", "DRAFT").param("status", "OPEN"))
+        mockMvc.perform(as(get("/api/v1/transit/dossiers"), accountant).param("status", "OPEN").param("status", "IN_PROGRESS"))
                 .andExpect(jsonPath("$.data.totalElements").value(3));
-        mockMvc.perform(as(get("/api/v1/transit/dossiers"), accountant).param("status", "OPEN"))
+        mockMvc.perform(as(get("/api/v1/transit/dossiers"), accountant).param("status", "IN_PROGRESS"))
                 .andExpect(jsonPath("$.data.content[*].subject", containsInAnyOrder("Routier normal")));
         search(Map.of("sort", "priorityRank,desc")).andExpect(status().isBadRequest());
 

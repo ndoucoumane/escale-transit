@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import com.escale.common.persistence.AuditableEntity;
+import com.escale.transit.enums.BescStatus;
 import com.escale.transit.enums.FeePaymentStatus;
 import com.escale.transit.enums.FeeType;
 import jakarta.persistence.Column;
@@ -37,8 +38,22 @@ public class DossierFee extends AuditableEntity {
     @Column(name = "fee_type_other", length = 100)
     private String feeTypeOther;
 
+    /** Total du frais ; pour une facture BAD / BSC, somme des deux montants. */
     @Column(name = "amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
+
+    /** Part BAD d'une facture BAD / BSC (dossier d'import) ; nulle pour tout autre frais. */
+    @Column(name = "bad_amount", precision = 15, scale = 2)
+    private BigDecimal badAmount;
+
+    /** Part BSC d'une facture BAD / BSC, facultative ; nulle pour tout autre frais. */
+    @Column(name = "bsc_amount", precision = 15, scale = 2)
+    private BigDecimal bscAmount;
+
+    /** Traitement du BESC d'une facture BAD / BSC ; nul pour tout autre frais. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "besc_status", length = 15)
+    private BescStatus bescStatus;
 
     @Column(name = "currency", nullable = false, length = 3)
     private String currency;
@@ -75,6 +90,16 @@ public class DossierFee extends AuditableEntity {
         apply(details);
     }
 
+    /** Renvoi de la facture BAD / BSC : elle attend d'être complétée. */
+    public void markReturned() {
+        this.bescStatus = BescStatus.RETURNED;
+    }
+
+    /** Facture complétée et resoumise : son traitement reprend. */
+    public void markResubmitted() {
+        this.bescStatus = BescStatus.IN_PROGRESS;
+    }
+
     /** Un frais réglé reste une trace comptable : il faut d'abord le repasser « à payer » pour le supprimer. */
     public boolean isDeletable() {
         return paymentStatus == FeePaymentStatus.TO_PAY;
@@ -84,6 +109,9 @@ public class DossierFee extends AuditableEntity {
         this.feeType = details.feeType();
         this.feeTypeOther = details.feeTypeOther();
         this.amount = details.amount();
+        this.badAmount = details.badAmount();
+        this.bscAmount = details.bscAmount();
+        this.bescStatus = details.bescStatus();
         this.currency = details.currency();
         this.reference = details.reference();
         this.payee = details.payee();
@@ -93,7 +121,8 @@ public class DossierFee extends AuditableEntity {
         this.notes = details.notes();
     }
 
-    public record FeeDetails(FeeType feeType, String feeTypeOther, BigDecimal amount, String currency, String reference,
+    public record FeeDetails(FeeType feeType, String feeTypeOther, BigDecimal amount, BigDecimal badAmount,
+                             BigDecimal bscAmount, BescStatus bescStatus, String currency, String reference,
                              String payee, LocalDate feeDate, FeePaymentStatus paymentStatus, LocalDate paidDate,
                              String notes) {
     }

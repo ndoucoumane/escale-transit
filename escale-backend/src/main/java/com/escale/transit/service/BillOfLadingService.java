@@ -16,7 +16,6 @@ import com.escale.transit.dto.response.BillOfLadingResponse;
 import com.escale.transit.entity.BillOfLading;
 import com.escale.transit.entity.BillOfLading.BillOfLadingDetails;
 import com.escale.transit.entity.TransitDossier;
-import com.escale.transit.enums.BillOfLadingType;
 import com.escale.transit.enums.FreightTerms;
 import com.escale.transit.mapper.TransitDocumentMapper;
 import com.escale.transit.repository.BillOfLadingRepository;
@@ -111,7 +110,6 @@ public class BillOfLadingService {
         return new BillOfLadingDetails(
                 TransitReferences.documentNumber(request.blNumber(), "blNumber"),
                 request.blType(),
-                typePrecision(request),
                 TextNormalizer.collapseWhitespace(request.shippingCompany()),
                 TextNormalizer.collapseWhitespace(request.vesselName()),
                 TextNormalizer.collapseWhitespace(request.portOfLoading()),
@@ -120,21 +118,6 @@ public class BillOfLadingService {
                 request.arrivalDate(),
                 request.freightTerms(),
                 freightPayableAt(request));
-    }
-
-    /**
-     * Précision du type : obligatoire pour OTHER ; pour MASTER et HOUSE elle est effacée, ce qui couvre aussi
-     * le passage d'OTHER à un type standard.
-     */
-    private static String typePrecision(BillOfLadingRequest request) {
-        if (request.blType() != BillOfLadingType.OTHER) {
-            return null;
-        }
-        String precision = TextNormalizer.collapseWhitespace(request.blTypeOther());
-        if (precision == null) {
-            throw ValidationException.ofField("blTypeOther", "Précisez le type de connaissement.");
-        }
-        return precision;
     }
 
     /** Lieu de paiement du fret : obligatoire pour PAYABLE_ELSEWHERE, effacé pour les autres conditions. */

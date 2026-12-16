@@ -32,12 +32,8 @@ public class BillOfLading extends AuditableEntity {
     private String blNumber;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "bl_type", nullable = false, length = 10)
+    @Column(name = "bl_type", nullable = false, length = 20)
     private BillOfLadingType blType;
-
-    /** Précision du type lorsque {@code blType} vaut OTHER ; toujours nulle sinon. */
-    @Column(name = "bl_type_other", length = 100)
-    private String blTypeOther;
 
     @Column(name = "shipping_company", length = 100)
     private String shippingCompany;
@@ -79,7 +75,6 @@ public class BillOfLading extends AuditableEntity {
     private void apply(BillOfLadingDetails details) {
         this.blNumber = details.blNumber();
         this.blType = details.blType();
-        this.blTypeOther = details.blTypeOther();
         this.shippingCompany = details.shippingCompany();
         this.vesselName = details.vesselName();
         this.portOfLoading = details.portOfLoading();
@@ -90,7 +85,7 @@ public class BillOfLading extends AuditableEntity {
         this.freightPayableAt = details.freightPayableAt();
     }
 
-    public record BillOfLadingDetails(String blNumber, BillOfLadingType blType, String blTypeOther, String shippingCompany,
+    public record BillOfLadingDetails(String blNumber, BillOfLadingType blType, String shippingCompany,
                                       String vesselName, String portOfLoading, String portOfDischarge,
                                       LocalDate shipmentDate, LocalDate arrivalDate, FreightTerms freightTerms,
                                       String freightPayableAt) {

@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 
 public record ChangeDossierStatusRequest(
         @NotNull DossierStatus status,
-        @Schema(description = "Obligatoire pour bloquer, annuler ou rouvrir un dossier")
+        @Schema(description = "Commentaire facultatif, conservé dans l'historique")
         @Size(max = 500) String reason,
         @Schema(description = "Version lue ; 409 si le dossier a été modifié entre-temps") @NotNull Long version) {
 }

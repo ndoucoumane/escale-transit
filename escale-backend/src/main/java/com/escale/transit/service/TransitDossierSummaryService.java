@@ -16,6 +16,7 @@ import com.escale.transit.dto.response.TransitDossierSummaryResponse.LastStatusC
 import com.escale.transit.entity.DossierStatusHistory;
 import com.escale.transit.entity.TransitDossier;
 import com.escale.transit.enums.CustomsStatus;
+import com.escale.transit.repository.AirWaybillRepository;
 import com.escale.transit.repository.BillOfLadingRepository;
 import com.escale.transit.repository.CustomsDeclarationRepository;
 import com.escale.transit.repository.DossierAssignmentRepository;
@@ -34,6 +35,7 @@ public class TransitDossierSummaryService {
     private final TransitDossierFinder dossiers;
     private final CustomsDeclarationRepository declarationRepository;
     private final BillOfLadingRepository billOfLadingRepository;
+    private final AirWaybillRepository airWaybillRepository;
     private final DossierContainerRepository containerRepository;
     private final DossierAssignmentRepository assignmentRepository;
     private final DossierStatusHistoryRepository historyRepository;
@@ -41,6 +43,7 @@ public class TransitDossierSummaryService {
 
     public TransitDossierSummaryService(TransitDossierFinder dossiers, CustomsDeclarationRepository declarationRepository,
                                         BillOfLadingRepository billOfLadingRepository,
+                                        AirWaybillRepository airWaybillRepository,
                                         DossierContainerRepository containerRepository,
                                         DossierAssignmentRepository assignmentRepository,
                                         DossierStatusHistoryRepository historyRepository,
@@ -48,6 +51,7 @@ public class TransitDossierSummaryService {
         this.dossiers = dossiers;
         this.declarationRepository = declarationRepository;
         this.billOfLadingRepository = billOfLadingRepository;
+        this.airWaybillRepository = airWaybillRepository;
         this.containerRepository = containerRepository;
         this.assignmentRepository = assignmentRepository;
         this.historyRepository = historyRepository;
@@ -84,6 +88,7 @@ public class TransitDossierSummaryService {
                 assignees,
                 new Declarations(byStatus.values().stream().mapToLong(Long::longValue).sum(), byStatus),
                 billOfLadingRepository.countByDossierId(dossierId),
+                airWaybillRepository.countByDossierId(dossierId),
                 new Containers(((Number) totals[0]).longValue(), toBigDecimal(totals[1]), ((Number) totals[2]).longValue()),
                 fees,
                 last == null ? null : new LastStatusChange(last.getNewStatus(), last.getChangedAt(),

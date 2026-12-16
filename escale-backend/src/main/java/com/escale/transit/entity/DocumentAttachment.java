@@ -12,7 +12,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * Pièce jointe (PDF, PNG, JPEG) d'une déclaration, d'un BL ou d'un frais. Le contenu est stocké à part
+ * Pièce jointe (PDF, PNG, JPEG) d'une déclaration, d'un BL, d'une LTA ou d'un frais. Le contenu est stocké à part
  * ({@link DocumentAttachmentContent}) ; la pièce est immuable et supprimée avec son élément.
  */
 @Getter
@@ -26,6 +26,9 @@ public class DocumentAttachment extends AuditableEntity {
 
     @Column(name = "bill_of_lading_id", updatable = false)
     private UUID billOfLadingId;
+
+    @Column(name = "air_waybill_id", updatable = false)
+    private UUID airWaybillId;
 
     @Column(name = "fee_id", updatable = false)
     private UUID feeId;
@@ -48,6 +51,7 @@ public class DocumentAttachment extends AuditableEntity {
         switch (ownerType) {
             case DECLARATION -> attachment.declarationId = ownerId;
             case BILL_OF_LADING -> attachment.billOfLadingId = ownerId;
+            case AIR_WAYBILL -> attachment.airWaybillId = ownerId;
             case FEE -> attachment.feeId = ownerId;
         }
         attachment.fileName = fileName;
@@ -61,13 +65,19 @@ public class DocumentAttachment extends AuditableEntity {
         if (declarationId != null) {
             return AttachmentOwnerType.DECLARATION;
         }
-        return billOfLadingId != null ? AttachmentOwnerType.BILL_OF_LADING : AttachmentOwnerType.FEE;
+        if (billOfLadingId != null) {
+            return AttachmentOwnerType.BILL_OF_LADING;
+        }
+        return airWaybillId != null ? AttachmentOwnerType.AIR_WAYBILL : AttachmentOwnerType.FEE;
     }
 
     public UUID getOwnerId() {
         if (declarationId != null) {
             return declarationId;
         }
-        return billOfLadingId != null ? billOfLadingId : feeId;
+        if (billOfLadingId != null) {
+            return billOfLadingId;
+        }
+        return airWaybillId != null ? airWaybillId : feeId;
     }
 }

@@ -34,6 +34,15 @@ public interface DossierContainerRepository extends JpaRepository<DossierContain
     List<String> findOtherDossiersUsing(@Param("containerId") UUID containerId, @Param("dossierId") UUID dossierId,
                                         @Param("statuses") Collection<DossierStatus> statuses);
 
+    /** Rattachements dont une franchise court encore (surestaries ou détention), dossiers non archivés. */
+    @EntityGraph(attributePaths = {"container", "dossier"})
+    @Query("""
+            select dc from DossierContainer dc
+            where dc.dossier.status in :statuses and dc.dossier.archivedAt is null
+              and ((dc.dischargeDate is not null and dc.demurrageFreeDays is not null and dc.portExitDate is null)
+                or (dc.portExitDate is not null and dc.detentionFreeDays is not null and dc.emptyReturnDate is null))""")
+    List<DossierContainer> findWithRunningFreeTime(@Param("statuses") Collection<DossierStatus> statuses);
+
     @Query("""
             select count(dc), coalesce(sum(dc.grossWeightKg), 0), coalesce(sum(dc.packageCount), 0)
             from DossierContainer dc where dc.dossier.id = :dossierId""")

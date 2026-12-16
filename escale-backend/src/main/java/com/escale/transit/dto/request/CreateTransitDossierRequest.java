@@ -12,7 +12,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-/** Le numéro de dossier et le statut initial (DRAFT) sont fixés par le serveur. */
+/** Le numéro de dossier et le statut initial (OPEN) sont fixés par le serveur. */
 public record CreateTransitDossierRequest(
         @Schema(description = "Client actif") @NotNull UUID clientId,
         @NotNull DossierType dossierType,

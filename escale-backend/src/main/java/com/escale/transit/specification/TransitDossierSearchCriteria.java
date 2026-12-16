@@ -14,6 +14,7 @@ import com.escale.transit.enums.TransportMode;
  * @param dossierNumber      fragment du numéro (ex. « 2026-0004 »)
  * @param declarationNumber  fragment d'un numéro de déclaration en douane du dossier
  * @param blNumber           fragment d'un numéro de BL du dossier
+ * @param awbNumber          fragment d'un numéro de LTA du dossier
  * @param containerNumber    fragment d'un numéro de conteneur rattaché au dossier
  * @param statuses           un ou plusieurs statuts (OU entre eux)
  * @param assignedUserId     agent ayant une affectation active sur le dossier (principal ou en appui)
@@ -25,6 +26,7 @@ public record TransitDossierSearchCriteria(
         String dossierNumber,
         String declarationNumber,
         String blNumber,
+        String awbNumber,
         String containerNumber,
         UUID clientId,
         DossierType dossierType,
@@ -40,7 +42,7 @@ public record TransitDossierSearchCriteria(
         Boolean archived) {
 
     public TransitDossierSearchCriteria withClient(UUID client) {
-        return new TransitDossierSearchCriteria(dossierNumber, declarationNumber, blNumber, containerNumber, client,
+        return new TransitDossierSearchCriteria(dossierNumber, declarationNumber, blNumber, awbNumber, containerNumber, client,
                 dossierType, transportMode, statuses,
                 assignedUserId, createdFrom, createdTo, arrivalFrom, arrivalTo, deliveryFrom, deliveryTo, archived);
     }

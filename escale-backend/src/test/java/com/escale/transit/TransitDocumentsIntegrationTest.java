@@ -14,6 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -123,30 +125,27 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void otherBillOfLadingTypeKeepsItsPrecisionUntilAStandardTypeIsChosen() throws Exception {
-        String dossierId = newDossier("BL de type autre");
+    void billOfLadingTypesAreOriginalSeawayBillOrCopy() throws Exception {
+        String dossierId = newDossier("Types de BL");
 
-        Map<String, Object> other = bl("SWB001");
-        other.put("blType", "OTHER");
-        write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, other)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors[0].field").value("blTypeOther"));
-
-        other.put("blTypeOther", "  Sea   Waybill ");
-        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, other)
+        Map<String, Object> seaway = bl("SWB001");
+        seaway.put("blType", "SEAWAY_BILL");
+        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, seaway)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.blType").value("OTHER"))
-                .andExpect(jsonPath("$.data.blTypeOther").value("Sea Waybill")));
+                .andExpect(jsonPath("$.data.blType").value("SEAWAY_BILL")));
 
-        Map<String, Object> house = bl("SWB001");
-        house.put("blType", "HOUSE");
-        house.put("blTypeOther", "Sea Waybill");
-        house.put("version", 0);
-        write(put("/api/v1/transit/bills-of-lading/{id}", id), agent, house)
+        Map<String, Object> copy = bl("SWB001");
+        copy.put("blType", "COPY");
+        copy.put("version", 0);
+        write(put("/api/v1/transit/bills-of-lading/{id}", id), agent, copy)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.blType").value("HOUSE"))
-                .andExpect(jsonPath("$.data.blTypeOther").doesNotExist());
+                .andExpect(jsonPath("$.data.blType").value("COPY"));
+
+        // Les anciens types (master, house, autre) n'existent plus.
+        Map<String, Object> master = bl("SWB002");
+        master.put("blType", "MASTER");
+        write(post("/api/v1/transit/dossiers/{id}/bills-of-lading", dossierId), agent, master)
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -175,6 +174,81 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.freightPayableAt").doesNotExist());
     }
 
+    // ---------------------------------------------------------------- LTA
+
+    @Test
+    void airWaybillsAreRecordedSearchedAndCountedInTheSummary() throws Exception {
+        String dossierId = newDossier("Fret aérien", "AERIEN");
+        String other = newDossier("Groupage aérien", "AERIEN");
+
+        Map<String, Object> mawb = awb("057 1234 5675");
+        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/air-waybills", dossierId), agent, mawb)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.awbNumber").value("05712345675"))
+                .andExpect(jsonPath("$.data.awbType").value("MASTER"))
+                .andExpect(jsonPath("$.data.flightNumber").value("AF718"))
+                .andExpect(jsonPath("$.data.packageCount").value(12))
+                .andExpect(jsonPath("$.data.chargeableWeightKg").value(420.0)));
+        write(post("/api/v1/transit/dossiers/{id}/air-waybills", dossierId), agent, awb("05712345675"))
+                .andExpect(status().isConflict());
+        // Une MAWB de groupage peut couvrir plusieurs dossiers.
+        write(post("/api/v1/transit/dossiers/{id}/air-waybills", other), agent, awb("05712345675"))
+                .andExpect(status().isCreated());
+
+        Map<String, Object> light = awb("057-999");
+        light.put("chargeableWeightKg", 100);
+        write(post("/api/v1/transit/dossiers/{id}/air-waybills", dossierId), agent, light)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("chargeableWeightKg"));
+
+        Map<String, Object> house = awb("HAWB-001");
+        house.put("awbType", "HOUSE");
+        house.put("version", 0);
+        write(put("/api/v1/transit/air-waybills/{id}", id), agent, house)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.awbNumber").value("HAWB-001"))
+                .andExpect(jsonPath("$.data.awbType").value("HOUSE"));
+
+        mockMvc.perform(as(get("/api/v1/transit/dossiers/{id}/air-waybills", dossierId), accountant))
+                .andExpect(jsonPath("$.data.length()").value(1));
+        mockMvc.perform(as(get("/api/v1/transit/air-waybills"), accountant).param("number", "hawb"))
+                .andExpect(jsonPath("$.data.totalElements").value(1));
+        mockMvc.perform(as(get("/api/v1/transit/dossiers"), accountant).param("awbNumber", "hawb-00"))
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.content[0].id").value(dossierId));
+
+        // Frais de LTA, dans la liste des natures de frais.
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant, fee("AIR_WAYBILL", 25000))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.feeType").value("AIR_WAYBILL"));
+        mockMvc.perform(as(get("/api/v1/transit/dossiers/{id}/summary", dossierId), accountant))
+                .andExpect(jsonPath("$.data.airWaybillCount").value(1))
+                .andExpect(jsonPath("$.data.billOfLadingCount").value(0));
+    }
+
+    @Test
+    void airWaybillAttachmentsFollowTheirAirWaybill() throws Exception {
+        String dossierId = newDossier("LTA et pièces jointes", "AERIEN");
+        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/air-waybills", dossierId), agent, awb("057-555")));
+        byte[] pdf = "%PDF-1.7 lta".getBytes(StandardCharsets.US_ASCII);
+
+        String attachmentId = idOf(mockMvc.perform(as(multipart("/api/v1/transit/air-waybills/{id}/attachments", id)
+                        .file(new MockMultipartFile("file", "LTA 057-555.pdf", "application/pdf", pdf)), agent))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.ownerType").value("AIR_WAYBILL"))
+                .andExpect(jsonPath("$.data.ownerId").value(id)));
+        mockMvc.perform(as(get("/api/v1/transit/air-waybills/{id}/attachments", id), accountant))
+                .andExpect(jsonPath("$.data.length()").value(1));
+        mockMvc.perform(as(multipart("/api/v1/transit/air-waybills/{id}/attachments", id)
+                        .file(new MockMultipartFile("file", "lta.pdf", "application/pdf", pdf)), accountant))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(as(delete("/api/v1/transit/air-waybills/{id}", id), agent)).andExpect(status().isNoContent());
+        mockMvc.perform(as(get("/api/v1/transit/air-waybills/{id}", id), agent)).andExpect(status().isNotFound());
+        mockMvc.perform(as(get("/api/v1/transit/attachments/{id}/content", attachmentId), agent))
+                .andExpect(status().isNotFound());
+    }
+
     // ---------------------------------------------------------------- conteneurs
 
     @Test
@@ -197,7 +271,7 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         // Livraison du premier dossier : le conteneur est libéré pour l'opération suivante.
-        advance(first, "OPEN", "IN_PROGRESS", "COMPLETED");
+        advance(first, "IN_PROGRESS", "COMPLETED");
         write(post("/api/v1/transit/dossiers/{id}/containers", second), agent, container("CSQU3054383", null, null))
                 .andExpect(status().isCreated());
 
@@ -213,6 +287,56 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
         write(put("/api/v1/transit/dossiers/{d}/containers/{a}", first, association), agent, load)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sealNumber").value("SL-002"));
+    }
+
+    @Test
+    void containerFreeTimeIsComputedAndRaisesAlerts() throws Exception {
+        String dossierId = newDossier("Surestaries");
+        LocalDate today = clock.instant().atZone(ZoneId.of("Africa/Dakar")).toLocalDate();
+        Map<String, Object> body = container("CSQU3054383", "DRY", 20);
+        body.put("dischargeDate", today.minusDays(8).toString());
+        body.put("demurrageFreeDays", 10);
+        body.put("demurrageDailyRate", 25000);
+        String association = idOf(write(post("/api/v1/transit/dossiers/{id}/containers", dossierId), agent, body)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.demurrage.status").value("EXPIRING"))
+                .andExpect(jsonPath("$.data.demurrage.lastFreeDay").value(today.plusDays(1).toString()))
+                .andExpect(jsonPath("$.data.demurrage.daysRemaining").value(1))
+                .andExpect(jsonPath("$.data.detention.status").value("NOT_TRACKED")));
+
+        // Circuit rouge en cours sur le dossier : signalé avec l'alerte.
+        write(post("/api/v1/transit/dossiers/{id}/declarations", dossierId), agent, Map.of(
+                "declarationNumber", "C2026-9", "customsOffice", "Dakar Port", "customsStatus", "UNDER_INSPECTION",
+                "customsCircuit", "RED")).andExpect(status().isCreated());
+
+        mockMvc.perform(as(get("/api/v1/transit/containers/free-time-alerts"), accountant))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].containerNumber").value("CSQU3054383"))
+                .andExpect(jsonPath("$.data[0].kind").value("DEMURRAGE"))
+                .andExpect(jsonPath("$.data[0].freeDays").value(10))
+                .andExpect(jsonPath("$.data[0].daysRemaining").value(1))
+                .andExpect(jsonPath("$.data[0].redCircuit").value(true));
+
+        // Sortie du port deux jours après la franchise : surestaries closes, détention qui démarre.
+        Map<String, Object> update = new HashMap<>(Map.of("dischargeDate", today.minusDays(8).toString(),
+                "demurrageFreeDays", 10, "demurrageDailyRate", 25000, "detentionFreeDays", 7, "version", 0));
+        update.put("portExitDate", today.plusDays(3).toString());
+        write(put("/api/v1/transit/dossiers/{d}/containers/{a}", dossierId, association), agent, update)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("portExitDate"));
+        update.put("portExitDate", today.toString());
+        update.put("dischargeDate", today.minusDays(11).toString());
+        write(put("/api/v1/transit/dossiers/{d}/containers/{a}", dossierId, association), agent, update)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.demurrage.status").value("ENDED_LATE"))
+                .andExpect(jsonPath("$.data.demurrage.daysExceeded").value(2))
+                .andExpect(jsonPath("$.data.demurrage.penaltyAmount").value(50000))
+                .andExpect(jsonPath("$.data.detention.status").value("RUNNING"))
+                .andExpect(jsonPath("$.data.detention.daysRemaining").value(6));
+
+        mockMvc.perform(as(get("/api/v1/transit/containers/free-time-alerts"), accountant))
+                .andExpect(jsonPath("$.data.length()").value(0));
     }
 
     @Test
@@ -334,7 +458,7 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.fees[0].paid").value(50000.5))
                 .andExpect(jsonPath("$.data.fees[0].toPay").value(100000))
                 .andExpect(jsonPath("$.data.activeAssignees[0].role").value("LEAD"))
-                .andExpect(jsonPath("$.data.lastStatusChange.status").value("DRAFT"));
+                .andExpect(jsonPath("$.data.lastStatusChange.status").value("OPEN"));
 
         for (Map.Entry<String, String> criterion : Map.of("declarationNumber", "s-78", "blNumber", "9876",
                 "containerNumber", "msku 907").entrySet()) {
@@ -354,17 +478,17 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
         write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, other)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("feeTypeOther"));
-        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, fee("BAD_INVOICE", -1))
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), agent, fee("HANDLING", -1))
                 .andExpect(status().isBadRequest());
 
         // Le comptable saisit et règle les frais (TRANSIT_FEE_MANAGE) sans pouvoir modifier le reste du dossier.
-        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant, fee("BAD_INVOICE", 450000))
+        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant, fee("HANDLING", 450000))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.currency").value("XOF"))
                 .andExpect(jsonPath("$.data.paymentStatus").value("TO_PAY"))
                 .andExpect(jsonPath("$.data.deletable").value(true)));
 
-        Map<String, Object> paid = fee("BAD_INVOICE", 450000);
+        Map<String, Object> paid = fee("HANDLING", 450000);
         paid.put("paymentStatus", "PAID");
         paid.put("version", 0);
         write(put("/api/v1/transit/fees/{id}", id), accountant, paid)
@@ -382,6 +506,73 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(as(get("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant))
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].amount").value(450000));
+    }
+
+    @Test
+    void importBadInvoiceSplitsBadAndBscAndTracksTheBesc() throws Exception {
+        String dossierId = newDossier("Import BAD / BSC");
+
+        Map<String, Object> missingBad = fee("BAD_INVOICE", 1);
+        missingBad.put("bscAmount", 25000);
+        write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant, missingBad)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("badAmount"));
+
+        Map<String, Object> badBsc = new HashMap<>(Map.of("feeType", "BAD_INVOICE", "badAmount", 450000,
+                "bscAmount", 25000));
+        String id = idOf(write(post("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant, badBsc)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.amount").value(475000))
+                .andExpect(jsonPath("$.data.badAmount").value(450000))
+                .andExpect(jsonPath("$.data.bscAmount").value(25000))
+                .andExpect(jsonPath("$.data.bescStatus").value("IN_PROGRESS")));
+
+        badBsc.put("bescStatus", "VALIDATED");
+        badBsc.put("version", 0);
+        write(put("/api/v1/transit/fees/{id}", id), accountant, badBsc)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bescStatus").value("VALIDATED"))
+                .andExpect(jsonPath("$.data.amount").value(475000));
+
+        // Renvoi par la douane, visible avec son motif, puis resoumission une fois complétée.
+        String returnPath = "/api/v1/transit/fees/{id}/returns";
+        Map<String, Object> bescInProgress = new HashMap<>(badBsc);
+        bescInProgress.put("bescStatus", "IN_PROGRESS");
+        bescInProgress.put("version", 1);
+        write(put("/api/v1/transit/fees/{id}", id), accountant, bescInProgress).andExpect(status().isOk());
+        Map<String, Object> customsReturn = Map.of("returnedOn", "2026-12-02", "returnedBy", "CUSTOMS",
+                "reason", "Facture commerciale non signée");
+        write(post(returnPath, id), accountant, customsReturn)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bescStatus").value("RETURNED"))
+                .andExpect(jsonPath("$.data.returns[0].reason").value("Facture commerciale non signée"))
+                .andExpect(jsonPath("$.data.returns[0].returnedBy").value("CUSTOMS"))
+                .andExpect(jsonPath("$.data.returns[0].resubmittedOn").doesNotExist());
+        write(post(returnPath, id), accountant, customsReturn)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("BAD_RETURN_NOT_ALLOWED"));
+        write(post("/api/v1/transit/fees/{id}/resubmission", id), accountant, Map.of("resubmittedOn", "2026-12-03"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bescStatus").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.data.returns[0].resubmittedOn").value("2026-12-03"));
+        write(post(returnPath, id), accountant, Map.of("returnedOn", "2026-12-04", "returnedBy", "COSEC",
+                "reason", "BESC incomplet"))
+                .andExpect(status().isOk());
+        mockMvc.perform(as(get("/api/v1/transit/dossiers/{id}/fees", dossierId), accountant))
+                .andExpect(jsonPath("$.data[0].bescStatus").value("RETURNED"))
+                .andExpect(jsonPath("$.data[0].returns.length()").value(2))
+                .andExpect(jsonPath("$.data[0].returns[1].returnedBy").value("COSEC"));
+
+        // À l'export, la facture BAD reste un montant unique, sans BSC ni BESC.
+        String exportId = idOf(write(post("/api/v1/transit/dossiers"), agent, Map.of("clientId", client.getId(),
+                "dossierType", "EXPORT", "transportMode", "MARITIME", "subject", "Export")));
+        Map<String, Object> exportBad = fee("BAD_INVOICE", 300000);
+        exportBad.put("bscAmount", 25000);
+        write(post("/api/v1/transit/dossiers/{id}/fees", exportId), accountant, exportBad)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.amount").value(300000))
+                .andExpect(jsonPath("$.data.bscAmount").doesNotExist())
+                .andExpect(jsonPath("$.data.bescStatus").doesNotExist());
     }
 
     // ---------------------------------------------------------------- pièces jointes
@@ -434,8 +625,12 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
     // ---------------------------------------------------------------- outils
 
     private String newDossier(String subject) throws Exception {
+        return newDossier(subject, "MARITIME");
+    }
+
+    private String newDossier(String subject, String transportMode) throws Exception {
         return idOf(write(post("/api/v1/transit/dossiers"), agent, Map.of("clientId", client.getId(),
-                "dossierType", "IMPORT", "transportMode", "MARITIME", "subject", subject)));
+                "dossierType", "IMPORT", "transportMode", transportMode, "subject", subject)));
     }
 
     private void advance(String dossierId, String... statuses) throws Exception {
@@ -460,7 +655,13 @@ class TransitDocumentsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static Map<String, Object> bl(String number) {
-        return new HashMap<>(Map.of("blNumber", number, "blType", "MASTER", "shippingCompany", "MSC"));
+        return new HashMap<>(Map.of("blNumber", number, "blType", "ORIGINAL", "shippingCompany", "MSC"));
+    }
+
+    private static Map<String, Object> awb(String number) {
+        return new HashMap<>(Map.of("awbNumber", number, "awbType", "MASTER", "airline", "Air France",
+                "flightNumber", "af 718", "airportOfDeparture", "CDG", "airportOfDestination", "DSS",
+                "packageCount", 12, "grossWeightKg", 350.5, "chargeableWeightKg", 420));
     }
 
     private static Map<String, Object> fee(String type, Number amount) {

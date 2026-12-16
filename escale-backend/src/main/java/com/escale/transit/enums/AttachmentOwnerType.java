@@ -4,5 +4,6 @@ package com.escale.transit.enums;
 public enum AttachmentOwnerType {
     DECLARATION,
     BILL_OF_LADING,
+    AIR_WAYBILL,
     FEE
 }

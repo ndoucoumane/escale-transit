@@ -108,7 +108,7 @@ public class TransitDossier extends AuditableEntity {
     public static TransitDossier create(String dossierNumber, Client client, DossierDetails details) {
         TransitDossier dossier = new TransitDossier();
         dossier.dossierNumber = dossierNumber;
-        dossier.status = DossierStatus.DRAFT;
+        dossier.status = DossierStatus.OPEN;
         dossier.client = client;
         dossier.apply(details);
         return dossier;

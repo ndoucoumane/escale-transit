@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 
 import com.escale.common.util.LikePatterns;
+import com.escale.transit.entity.AirWaybill;
 import com.escale.transit.entity.BillOfLading;
 import com.escale.transit.entity.CustomsDeclaration;
 import com.escale.transit.entity.DossierAssignment;
@@ -44,6 +45,10 @@ public final class TransitDossierSpecifications {
             if (hasText(criteria.blNumber())) {
                 predicates.add(cb.exists(childWithNumber(query, cb, root, BillOfLading.class, "dossier",
                         "blNumber", criteria.blNumber())));
+            }
+            if (hasText(criteria.awbNumber())) {
+                predicates.add(cb.exists(childWithNumber(query, cb, root, AirWaybill.class, "dossier",
+                        "awbNumber", criteria.awbNumber())));
             }
             if (hasText(criteria.containerNumber())) {
                 Subquery<Integer> container = query.subquery(Integer.class);

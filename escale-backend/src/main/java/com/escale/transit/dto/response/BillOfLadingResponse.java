@@ -14,7 +14,6 @@ public record BillOfLadingResponse(
         String dossierNumber,
         String blNumber,
         BillOfLadingType blType,
-        @Schema(description = "Précision du type lorsque blType = OTHER ; null sinon") String blTypeOther,
         String shippingCompany,
         String vesselName,
         String portOfLoading,

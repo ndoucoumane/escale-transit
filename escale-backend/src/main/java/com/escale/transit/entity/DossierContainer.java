@@ -1,6 +1,7 @@
 package com.escale.transit.entity;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import com.escale.common.persistence.AuditableEntity;
 import jakarta.persistence.Column;
@@ -40,16 +41,50 @@ public class DossierContainer extends AuditableEntity {
     @Column(name = "package_count")
     private Integer packageCount;
 
-    public static DossierContainer attach(TransitDossier dossier, Container container, LoadDetails details) {
+    @Column(name = "discharge_date")
+    private LocalDate dischargeDate;
+
+    @Column(name = "demurrage_free_days")
+    private Integer demurrageFreeDays;
+
+    @Column(name = "demurrage_daily_rate", precision = 15, scale = 2)
+    private BigDecimal demurrageDailyRate;
+
+    @Column(name = "port_exit_date")
+    private LocalDate portExitDate;
+
+    @Column(name = "detention_free_days")
+    private Integer detentionFreeDays;
+
+    @Column(name = "detention_daily_rate", precision = 15, scale = 2)
+    private BigDecimal detentionDailyRate;
+
+    @Column(name = "empty_return_date")
+    private LocalDate emptyReturnDate;
+
+    public static DossierContainer attach(TransitDossier dossier, Container container, LoadDetails details,
+                                          FreeTimeDetails freeTime) {
         DossierContainer association = new DossierContainer();
         association.dossier = dossier;
         association.container = container;
         association.apply(details);
+        association.apply(freeTime);
         return association;
     }
 
-    public void update(LoadDetails details) {
+    public void update(LoadDetails details, FreeTimeDetails freeTime) {
         apply(details);
+        apply(freeTime);
+    }
+
+    private void apply(FreeTimeDetails freeTime) {
+        this.dischargeDate = freeTime.dischargeDate();
+        this.demurrageFreeDays = freeTime.demurrageFreeDays();
+        this.demurrageDailyRate = freeTime.demurrageDailyRate();
+        this.portExitDate = freeTime.portExitDate();
+        this.detentionFreeDays = freeTime.detentionFreeDays();
+        this.detentionDailyRate = freeTime.detentionDailyRate();
+        this.emptyReturnDate = freeTime.emptyReturnDate();
     }
 
     private void apply(LoadDetails details) {
@@ -62,5 +97,11 @@ public class DossierContainer extends AuditableEntity {
     /** Chargement du conteneur pour cette opération. */
     public record LoadDetails(String sealNumber, String goodsDescription, BigDecimal grossWeightKg,
                               Integer packageCount) {
+    }
+
+    /** Franchise accordée par la compagnie maritime et dates réelles du conteneur (saisie manuelle). */
+    public record FreeTimeDetails(LocalDate dischargeDate, Integer demurrageFreeDays, BigDecimal demurrageDailyRate,
+                                  LocalDate portExitDate, Integer detentionFreeDays, BigDecimal detentionDailyRate,
+                                  LocalDate emptyReturnDate) {
     }
 }

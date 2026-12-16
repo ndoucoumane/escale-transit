@@ -12,6 +12,7 @@ import com.escale.transit.dto.request.UpdateDossierContainerRequest;
 import com.escale.transit.dto.response.ContainerDetailResponse;
 import com.escale.transit.dto.response.ContainerResponse;
 import com.escale.transit.dto.response.DossierContainerResponse;
+import com.escale.transit.dto.response.FreeTimeAlertResponse;
 import com.escale.transit.service.ContainerService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -64,7 +65,9 @@ public class ContainerController {
                 .body(ApiResponse.success("Conteneur rattaché", association));
     }
 
-    @Operation(summary = "Modifier un rattachement", description = "Scellé, marchandise, poids, colis. Requiert TRANSIT_DOSSIER_UPDATE.")
+    @Operation(summary = "Modifier un rattachement", description = """
+            Scellé, marchandise, poids, colis, dates et franchise (surestaries, détention). \
+            Requiert TRANSIT_DOSSIER_UPDATE.""")
     @PutMapping("/dossiers/{dossierId}/containers/{associationId}")
     @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_DOSSIER_UPDATE + "')")
     public ApiResponse<DossierContainerResponse> update(@PathVariable UUID dossierId, @PathVariable UUID associationId,
@@ -79,6 +82,16 @@ public class ContainerController {
     public ResponseEntity<Void> detach(@PathVariable UUID dossierId, @PathVariable UUID associationId) {
         containerService.detach(dossierId, associationId);
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Alertes de franchise", description = """
+            Conteneurs des dossiers suivis (ouverts, en cours, bloqués ou terminés) dont la franchise de surestaries \
+            ou de détention arrive à échéance (délai d'alerte, 3 jours par défaut) ou est dépassée. Dépassements en \
+            tête. Requiert TRANSIT_DOSSIER_READ.""")
+    @GetMapping("/containers/free-time-alerts")
+    @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_DOSSIER_READ + "')")
+    public ApiResponse<List<FreeTimeAlertResponse>> freeTimeAlerts() {
+        return ApiResponse.success(containerService.freeTimeAlerts());
     }
 
     @Operation(summary = "Rechercher des conteneurs par numéro", description = "Requiert TRANSIT_DOSSIER_READ.")

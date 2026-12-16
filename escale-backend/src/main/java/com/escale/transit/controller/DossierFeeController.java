@@ -6,6 +6,8 @@ import java.util.UUID;
 
 import com.escale.common.response.ApiResponse;
 import com.escale.permission.Permissions;
+import com.escale.transit.dto.request.BadResubmissionRequest;
+import com.escale.transit.dto.request.BadReturnRequest;
 import com.escale.transit.dto.request.DossierFeeRequest;
 import com.escale.transit.dto.response.DossierFeeResponse;
 import com.escale.transit.service.DossierFeeService;
@@ -64,6 +66,23 @@ public class DossierFeeController {
     @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_FEE_MANAGE + "')")
     public ApiResponse<DossierFeeResponse> update(@PathVariable UUID id, @Valid @RequestBody DossierFeeRequest request) {
         return ApiResponse.success("Frais modifié", feeService.update(id, request));
+    }
+
+    @Operation(summary = "Signaler le renvoi d'une facture BAD / BSC",
+            description = "Facture en cours de traitement : elle passe « renvoyée » avec son motif. Requiert TRANSIT_FEE_MANAGE.")
+    @PostMapping("/fees/{id}/returns")
+    @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_FEE_MANAGE + "')")
+    public ApiResponse<DossierFeeResponse> returnBad(@PathVariable UUID id, @Valid @RequestBody BadReturnRequest request) {
+        return ApiResponse.success("Renvoi enregistré", feeService.returnBad(id, request));
+    }
+
+    @Operation(summary = "Resoumettre une facture BAD / BSC complétée",
+            description = "Clôt le renvoi en attente ; le traitement repasse en cours. Requiert TRANSIT_FEE_MANAGE.")
+    @PostMapping("/fees/{id}/resubmission")
+    @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_FEE_MANAGE + "')")
+    public ApiResponse<DossierFeeResponse> resubmitBad(@PathVariable UUID id,
+                                                       @Valid @RequestBody BadResubmissionRequest request) {
+        return ApiResponse.success("Facture resoumise", feeService.resubmitBad(id, request));
     }
 
     @Operation(summary = "Supprimer un frais", description = "Frais à payer uniquement. Requiert TRANSIT_FEE_MANAGE.")

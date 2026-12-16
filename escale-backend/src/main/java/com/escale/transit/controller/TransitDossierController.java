@@ -43,7 +43,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "Dossiers de transit", description = """
-        Cycle de vie : DRAFT → OPEN → IN_PROGRESS ⇄ BLOCKED ; IN_PROGRESS → COMPLETED → CLOSED ; \
+        Cycle de vie : OPEN → IN_PROGRESS ⇄ BLOCKED ; IN_PROGRESS → COMPLETED → CLOSED ; \
         annulation possible avant clôture ; réouverture COMPLETED → IN_PROGRESS. CLOSED et CANCELLED sont terminaux.""")
 @RestController
 @RequestMapping("/api/v1/transit/dossiers")
@@ -65,6 +65,7 @@ public class TransitDossierController {
             @Parameter(description = "Fragment du numéro de dossier") @RequestParam(required = false) String dossierNumber,
             @Parameter(description = "Fragment d'un numéro de déclaration") @RequestParam(required = false) String declarationNumber,
             @Parameter(description = "Fragment d'un numéro de BL") @RequestParam(required = false) String blNumber,
+            @Parameter(description = "Fragment d'un numéro de LTA") @RequestParam(required = false) String awbNumber,
             @Parameter(description = "Fragment d'un numéro de conteneur") @RequestParam(required = false) String containerNumber,
             @RequestParam(required = false) UUID clientId,
             @RequestParam(required = false) DossierType dossierType,
@@ -83,7 +84,7 @@ public class TransitDossierController {
             @RequestParam(defaultValue = "false") boolean archived,
             @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return ApiResponse.success(dossierService.search(new TransitDossierSearchCriteria(dossierNumber,
-                declarationNumber, blNumber, containerNumber, clientId,
+                declarationNumber, blNumber, awbNumber, containerNumber, clientId,
                 dossierType, transportMode, status, assignedUserId, createdFrom, createdTo, arrivalFrom,
                 arrivalTo, deliveryFrom, deliveryTo, archived), pageable));
     }
@@ -103,7 +104,7 @@ public class TransitDossierController {
     }
 
     @Operation(summary = "Créer un dossier", description = """
-            Numéro attribué par le serveur, statut initial DRAFT. 422 CLIENT_INACTIVE si le client est désactivé. \
+            Numéro attribué par le serveur, statut initial OPEN. 422 CLIENT_INACTIVE si le client est désactivé. \
             Requiert TRANSIT_DOSSIER_CREATE.""")
     @PostMapping
     @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_DOSSIER_CREATE + "')")
@@ -127,8 +128,8 @@ public class TransitDossierController {
     }
 
     @Operation(summary = "Changer le statut d'un dossier", description = """
-            409 INVALID_STATUS_TRANSITION si la transition n'est pas prévue. Motif obligatoire pour BLOCKED, CANCELLED \
-            et la réouverture. Clôture, annulation et réouverture exigent en plus TRANSIT_DOSSIER_CLOSE. \
+            409 INVALID_STATUS_TRANSITION si la transition n'est pas prévue. Motif facultatif. Clôture, annulation \
+            et réouverture exigent TRANSIT_DOSSIER_CLOSE. \
             Requiert TRANSIT_DOSSIER_UPDATE.""")
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAuthority('" + Permissions.TRANSIT_DOSSIER_UPDATE + "')")

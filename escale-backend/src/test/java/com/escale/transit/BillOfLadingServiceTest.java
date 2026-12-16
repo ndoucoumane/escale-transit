@@ -86,7 +86,7 @@ class BillOfLadingServiceTest {
     @Test
     void blOfClosedDossierCannotBeDeleted() {
         BillOfLading bl = BillOfLading.create(closed, new BillOfLading.BillOfLadingDetails(
-                "MEDU1", BillOfLadingType.MASTER, null, null, null, null, null, null, null, null, null));
+                "MEDU1", BillOfLadingType.ORIGINAL, null, null, null, null, null, null, null, null));
         when(repository.findWithDossierById(bl.getId())).thenReturn(Optional.of(bl));
 
         assertThatThrownBy(() -> service.delete(bl.getId()))
@@ -94,17 +94,12 @@ class BillOfLadingServiceTest {
     }
 
     @Test
-    void otherTypeRequiresPrecisionWhichStandardTypesDiscard() {
-        assertThatThrownBy(() -> service.create(dossier.getId(), typed("MEDU125", BillOfLadingType.OTHER, "   ")))
-                .isInstanceOf(ValidationException.class)
-                .hasMessageContaining("Précisez le type de connaissement");
-
+    void escaleBillOfLadingTypesAreKept() {
         when(repository.saveAndFlush(any(BillOfLading.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        assertThat(service.create(dossier.getId(), typed("MEDU126", BillOfLadingType.OTHER, "  Sea   Waybill ")).blTypeOther())
-                .isEqualTo("Sea Waybill");
-        // Une précision envoyée avec un type standard (ex. retour d'OTHER à MASTER) est effacée.
-        assertThat(service.create(dossier.getId(), typed("MEDU127", BillOfLadingType.MASTER, "Sea Waybill")).blTypeOther())
-                .isNull();
+        for (BillOfLadingType type : BillOfLadingType.values()) {
+            assertThat(service.create(dossier.getId(), typed("MEDU-" + type.name().replace('_', '-'), type)).blType())
+                    .isEqualTo(type);
+        }
     }
 
     @Test
@@ -123,16 +118,16 @@ class BillOfLadingServiceTest {
     }
 
     private BillOfLadingRequest bl(String number, LocalDate shipment, LocalDate arrival) {
-        return new BillOfLadingRequest(number, BillOfLadingType.MASTER, null, "MSC", null, null, null, shipment, arrival,
+        return new BillOfLadingRequest(number, BillOfLadingType.ORIGINAL, "MSC", null, null, null, shipment, arrival,
                 null, null, null);
     }
 
-    private BillOfLadingRequest typed(String number, BillOfLadingType type, String precision) {
-        return new BillOfLadingRequest(number, type, precision, "MSC", null, null, null, null, null, null, null, null);
+    private BillOfLadingRequest typed(String number, BillOfLadingType type) {
+        return new BillOfLadingRequest(number, type, "MSC", null, null, null, null, null, null, null, null);
     }
 
     private BillOfLadingRequest freight(String number, FreightTerms terms, String payableAt) {
-        return new BillOfLadingRequest(number, BillOfLadingType.MASTER, null, "MSC", null, null, null, null, null,
+        return new BillOfLadingRequest(number, BillOfLadingType.ORIGINAL, "MSC", null, null, null, null, null,
                 terms, payableAt, null);
     }
 }

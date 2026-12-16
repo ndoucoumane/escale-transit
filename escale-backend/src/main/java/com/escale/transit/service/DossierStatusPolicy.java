@@ -4,7 +4,6 @@ import static com.escale.transit.enums.DossierStatus.BLOCKED;
 import static com.escale.transit.enums.DossierStatus.CANCELLED;
 import static com.escale.transit.enums.DossierStatus.CLOSED;
 import static com.escale.transit.enums.DossierStatus.COMPLETED;
-import static com.escale.transit.enums.DossierStatus.DRAFT;
 import static com.escale.transit.enums.DossierStatus.IN_PROGRESS;
 import static com.escale.transit.enums.DossierStatus.OPEN;
 
@@ -19,11 +18,11 @@ import com.escale.transit.enums.DossierStatus;
  * Point unique de vérité sur le cycle de vie d'un dossier.
  *
  * <pre>
- *   DRAFT ──► OPEN ──► IN_PROGRESS ──► COMPLETED ──► CLOSED
- *                          ▲   │            │
- *                          │   ▼            └──► IN_PROGRESS (réouverture, motif)
- *                        BLOCKED (motif)
- *   DRAFT, OPEN, IN_PROGRESS, BLOCKED ──► CANCELLED (motif)
+ *   OPEN ──► IN_PROGRESS ──► COMPLETED ──► CLOSED
+ *                ▲   │            │
+ *                │   ▼            └──► IN_PROGRESS (réouverture)
+ *              BLOCKED
+ *   OPEN, IN_PROGRESS, BLOCKED ──► CANCELLED
  * </pre>
  * CLOSED et CANCELLED sont terminaux.
  */
@@ -32,7 +31,6 @@ public final class DossierStatusPolicy {
     private static final Map<DossierStatus, Set<DossierStatus>> ALLOWED = new EnumMap<>(DossierStatus.class);
 
     static {
-        ALLOWED.put(DRAFT, EnumSet.of(OPEN, CANCELLED));
         ALLOWED.put(OPEN, EnumSet.of(IN_PROGRESS, CANCELLED));
         ALLOWED.put(IN_PROGRESS, EnumSet.of(BLOCKED, COMPLETED, CANCELLED));
         ALLOWED.put(BLOCKED, EnumSet.of(IN_PROGRESS, CANCELLED));
@@ -51,11 +49,6 @@ public final class DossierStatusPolicy {
     public static Set<DossierStatus> allowedFrom(DossierStatus from) {
         Set<DossierStatus> allowed = ALLOWED.get(from);
         return allowed.isEmpty() ? EnumSet.noneOf(DossierStatus.class) : EnumSet.copyOf(allowed);
-    }
-
-    /** Blocage, annulation et réouverture doivent être justifiés (traçabilité). */
-    public static boolean requiresReason(DossierStatus from, DossierStatus to) {
-        return to == BLOCKED || to == CANCELLED || isReopening(from, to);
     }
 
     /**

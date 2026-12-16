@@ -1,12 +1,18 @@
 package com.escale.transit.mapper;
 
+import java.util.List;
+
+import com.escale.transit.dto.response.AirWaybillResponse;
 import com.escale.transit.dto.response.AttachmentResponse;
+import com.escale.transit.dto.response.BadReturnResponse;
 import com.escale.transit.dto.response.BillOfLadingResponse;
 import com.escale.transit.dto.response.ContainerResponse;
 import com.escale.transit.dto.response.CustomsDeclarationResponse;
 import com.escale.transit.dto.response.DossierAssignmentResponse;
 import com.escale.transit.dto.response.DossierContainerResponse;
 import com.escale.transit.dto.response.DossierFeeResponse;
+import com.escale.transit.entity.AirWaybill;
+import com.escale.transit.entity.BadReturn;
 import com.escale.transit.entity.BillOfLading;
 import com.escale.transit.entity.Container;
 import com.escale.transit.entity.CustomsDeclaration;
@@ -15,6 +21,7 @@ import com.escale.transit.entity.DossierContainer;
 import com.escale.transit.entity.DocumentAttachment;
 import com.escale.transit.entity.DossierFee;
 import com.escale.transit.entity.TransitDossier;
+import com.escale.transit.service.FreeTimeCalculator;
 import com.escale.user.mapper.UserMapper;
 
 /**
@@ -52,7 +59,6 @@ public final class TransitDocumentMapper {
                 dossier.getDossierNumber(),
                 bl.getBlNumber(),
                 bl.getBlType(),
-                bl.getBlTypeOther(),
                 bl.getShippingCompany(),
                 bl.getVesselName(),
                 bl.getPortOfLoading(),
@@ -66,7 +72,28 @@ public final class TransitDocumentMapper {
                 bl.getVersion());
     }
 
-    public static DossierFeeResponse toResponse(DossierFee fee, TransitDossier dossier) {
+    public static AirWaybillResponse toResponse(AirWaybill awb, TransitDossier dossier) {
+        return new AirWaybillResponse(
+                awb.getId(),
+                dossier.getId(),
+                dossier.getDossierNumber(),
+                awb.getAwbNumber(),
+                awb.getAwbType(),
+                awb.getAirline(),
+                awb.getFlightNumber(),
+                awb.getAirportOfDeparture(),
+                awb.getAirportOfDestination(),
+                awb.getFlightDate(),
+                awb.getArrivalDate(),
+                awb.getPackageCount(),
+                awb.getGrossWeightKg(),
+                awb.getChargeableWeightKg(),
+                awb.getCreatedAt(),
+                awb.getUpdatedAt(),
+                awb.getVersion());
+    }
+
+    public static DossierFeeResponse toResponse(DossierFee fee, TransitDossier dossier, List<BadReturn> returns) {
         return new DossierFeeResponse(
                 fee.getId(),
                 dossier.getId(),
@@ -74,6 +101,9 @@ public final class TransitDocumentMapper {
                 fee.getFeeType(),
                 fee.getFeeTypeOther(),
                 fee.getAmount(),
+                fee.getBadAmount(),
+                fee.getBscAmount(),
+                fee.getBescStatus(),
                 fee.getCurrency(),
                 fee.getReference(),
                 fee.getPayee(),
@@ -81,10 +111,21 @@ public final class TransitDocumentMapper {
                 fee.getPaymentStatus(),
                 fee.getPaidDate(),
                 fee.getNotes(),
+                returns.stream().map(TransitDocumentMapper::toResponse).toList(),
                 fee.isDeletable(),
                 fee.getCreatedAt(),
                 fee.getUpdatedAt(),
                 fee.getVersion());
+    }
+
+    public static BadReturnResponse toResponse(BadReturn badReturn) {
+        return new BadReturnResponse(
+                badReturn.getId(),
+                badReturn.getReturnedOn(),
+                badReturn.getReturnedBy(),
+                badReturn.getReason(),
+                badReturn.getResubmittedOn(),
+                badReturn.getCreatedAt());
     }
 
     public static AttachmentResponse toResponse(DocumentAttachment attachment) {
@@ -110,7 +151,8 @@ public final class TransitDocumentMapper {
                 container.getCreatedAt());
     }
 
-    public static DossierContainerResponse toResponse(DossierContainer association, TransitDossier dossier) {
+    public static DossierContainerResponse toResponse(DossierContainer association, TransitDossier dossier,
+                                                      FreeTimeCalculator freeTime) {
         return new DossierContainerResponse(
                 association.getId(),
                 dossier.getId(),
@@ -119,6 +161,15 @@ public final class TransitDocumentMapper {
                 association.getGoodsDescription(),
                 association.getGrossWeightKg(),
                 association.getPackageCount(),
+                association.getDischargeDate(),
+                association.getDemurrageFreeDays(),
+                association.getDemurrageDailyRate(),
+                association.getPortExitDate(),
+                association.getDetentionFreeDays(),
+                association.getDetentionDailyRate(),
+                association.getEmptyReturnDate(),
+                freeTime.demurrage(association),
+                freeTime.detention(association),
                 association.getCreatedAt(),
                 association.getUpdatedAt(),
                 association.getVersion());

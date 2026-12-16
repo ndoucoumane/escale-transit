@@ -114,6 +114,10 @@ escale:
   business:
     # Fuseau métier (Sénégal : UTC+0, sans heure d'été). Numérotation annuelle et recherches par date.
     time-zone: ${BUSINESS_TIME_ZONE:Africa/Dakar}
+  transit:
+    free-time:
+      # Alerte quand il reste ce nombre de jours de franchise (ou moins) sur un conteneur.
+      warning-days: ${FREE_TIME_WARNING_DAYS:3}
   security:
     jwt:
       secret: ${JWT_SECRET}

@@ -143,7 +143,7 @@ public class TransitDossierService {
 
         TransitDossier dossier = dossierRepository.save(
                 TransitDossier.create(numberGenerator.next(), client, details));
-        recordHistory(dossier, null, DossierStatus.DRAFT, null, actor);
+        recordHistory(dossier, null, DossierStatus.OPEN, null, actor);
         dossierRepository.flush();
         if (request.assignedUserId() != null) {
             assignmentService.changeLead(actor, dossier, request.assignedUserId(), true);
@@ -200,9 +200,6 @@ public class TransitDossierService {
                     "La transition %s → %s est réservée aux responsables (TRANSIT_DOSSIER_CLOSE).".formatted(from, to));
         }
         String reason = TextNormalizer.trimToNull(request.reason());
-        if (reason == null && DossierStatusPolicy.requiresReason(from, to)) {
-            throw ValidationException.ofField("reason", "Un motif est obligatoire pour la transition %s → %s.".formatted(from, to));
-        }
 
         dossier.changeStatus(to, clock.instant());
         recordHistory(dossier, from, to, reason, actor);

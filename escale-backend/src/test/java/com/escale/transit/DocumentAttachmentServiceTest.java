@@ -20,6 +20,7 @@ import com.escale.transit.entity.TransitDossier;
 import com.escale.transit.enums.AttachmentOwnerType;
 import com.escale.transit.enums.BillOfLadingType;
 import com.escale.transit.enums.DossierStatus;
+import com.escale.transit.repository.AirWaybillRepository;
 import com.escale.transit.repository.BillOfLadingRepository;
 import com.escale.transit.repository.CustomsDeclarationRepository;
 import com.escale.transit.repository.DocumentAttachmentContentRepository;
@@ -40,7 +41,8 @@ class DocumentAttachmentServiceTest {
     private final DocumentAttachmentContentRepository contents = mock(DocumentAttachmentContentRepository.class);
     private final BillOfLadingRepository billsOfLading = mock(BillOfLadingRepository.class);
     private final DocumentAttachmentService service = new DocumentAttachmentService(repository, contents,
-            mock(CustomsDeclarationRepository.class), billsOfLading, mock(DossierFeeRepository.class));
+            mock(CustomsDeclarationRepository.class), billsOfLading, mock(AirWaybillRepository.class),
+            mock(DossierFeeRepository.class));
 
     private final BillOfLading bl = bl(TransitTestFixtures.dossier(DossierStatus.IN_PROGRESS));
     private final BillOfLading closedBl = bl(TransitTestFixtures.dossier(DossierStatus.CLOSED));
@@ -112,6 +114,6 @@ class DocumentAttachmentServiceTest {
 
     private static BillOfLading bl(TransitDossier dossier) {
         return BillOfLading.create(dossier, new BillOfLading.BillOfLadingDetails(
-                "MEDU1", BillOfLadingType.MASTER, null, null, null, null, null, null, null, null, null));
+                "MEDU1", BillOfLadingType.ORIGINAL, null, null, null, null, null, null, null, null));
     }
 }

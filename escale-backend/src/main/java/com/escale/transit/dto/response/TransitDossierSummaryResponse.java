@@ -21,6 +21,7 @@ public record TransitDossierSummaryResponse(
         List<Assignee> activeAssignees,
         Declarations declarations,
         long billOfLadingCount,
+        long airWaybillCount,
         Containers containers,
         List<FeeTotal> fees,
         LastStatusChange lastStatusChange,

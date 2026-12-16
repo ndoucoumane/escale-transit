@@ -5,7 +5,6 @@ package com.escale.transit.enums;
  * {@code DossierStatusPolicy}, jamais dans les contrôleurs.
  */
 public enum DossierStatus {
-    DRAFT,
     OPEN,
     IN_PROGRESS,
     BLOCKED,
@@ -18,7 +17,7 @@ public enum DossierStatus {
         return this == CLOSED || this == CANCELLED;
     }
 
-    /** Dossier en cours de traitement (exclut les brouillons et les dossiers terminés). */
+    /** Dossier en cours de traitement (exclut les dossiers terminés). */
     public boolean isActive() {
         return this == OPEN || this == IN_PROGRESS || this == BLOCKED || this == COMPLETED;
     }

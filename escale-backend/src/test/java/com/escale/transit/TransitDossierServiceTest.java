@@ -86,18 +86,18 @@ class TransitDossierServiceTest {
     // ---------------------------------------------------------------- création
 
     @Test
-    void createStartsAsDraftWithServerNumberAndHistory() {
+    void createStartsOpenWithServerNumberAndHistory() {
         TransitDossierResponse dossier = service.create(agent, create(null, null, null));
 
         assertThat(dossier.dossierNumber()).isEqualTo("ESC-2026-00007");
-        assertThat(dossier.status()).isEqualTo(DossierStatus.DRAFT);
-        assertThat(dossier.allowedTransitions()).containsExactlyInAnyOrder(DossierStatus.OPEN, DossierStatus.CANCELLED);
+        assertThat(dossier.status()).isEqualTo(DossierStatus.OPEN);
+        assertThat(dossier.allowedTransitions()).containsExactlyInAnyOrder(DossierStatus.IN_PROGRESS, DossierStatus.CANCELLED);
         assertThat(dossier.originCountry()).isEqualTo("CN");
         assertThat(dossier.shippingLine()).isEqualTo("CMA CGM");
         ArgumentCaptor<DossierStatusHistory> history = ArgumentCaptor.forClass(DossierStatusHistory.class);
         verify(historyRepository).save(history.capture());
         assertThat(history.getValue().getOldStatus()).isNull();
-        assertThat(history.getValue().getNewStatus()).isEqualTo(DossierStatus.DRAFT);
+        assertThat(history.getValue().getNewStatus()).isEqualTo(DossierStatus.OPEN);
     }
 
     @Test
@@ -194,23 +194,23 @@ class TransitDossierServiceTest {
 
     @Test
     void arbitraryTransitionIsRefused() {
-        TransitDossier dossier = existing(DossierStatus.DRAFT);
+        TransitDossier dossier = existing(DossierStatus.OPEN);
 
         assertThatThrownBy(() -> service.changeStatus(manager, dossier.getId(),
                 new ChangeDossierStatusRequest(DossierStatus.COMPLETED, null, 5L)))
                 .extracting("errorCode").isEqualTo(TransitErrorCode.INVALID_STATUS_TRANSITION);
         assertThatThrownBy(() -> service.changeStatus(manager, dossier.getId(),
-                new ChangeDossierStatusRequest(DossierStatus.DRAFT, null, 5L)))
+                new ChangeDossierStatusRequest(DossierStatus.OPEN, null, 5L)))
                 .extracting("errorCode").isEqualTo(TransitErrorCode.INVALID_STATUS_TRANSITION);
         verify(historyRepository, never()).save(any());
     }
 
     @Test
-    void sensitiveTransitionsNeedReasonAndClosePermission() {
+    void sensitiveTransitionsNeedClosePermissionButNoReason() {
         TransitDossier dossier = existing(DossierStatus.IN_PROGRESS);
-        assertThatThrownBy(() -> service.changeStatus(manager, dossier.getId(),
-                new ChangeDossierStatusRequest(DossierStatus.BLOCKED, " ", 5L)))
-                .isInstanceOf(ValidationException.class);
+        TransitDossierResponse blocked = service.changeStatus(manager, dossier.getId(),
+                new ChangeDossierStatusRequest(DossierStatus.BLOCKED, " ", 5L));
+        assertThat(blocked.status()).isEqualTo(DossierStatus.BLOCKED);
 
         TransitDossier completed = existing(DossierStatus.COMPLETED);
         assertThatThrownBy(() -> service.changeStatus(agent, completed.getId(),
